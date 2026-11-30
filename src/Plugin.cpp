@@ -1,6 +1,8 @@
 #include "Settings.h"
 #include "ShipCamera.h"
 
+#include <spdlog/spdlog.h>
+
 namespace
 {
 	constexpr REL::Version kSupportedRuntime{ 1, 16, 244, 0 };
