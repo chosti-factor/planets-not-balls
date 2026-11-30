@@ -27,14 +27,14 @@ namespace PNB
 			return ReadRaw(kIniPath, a_section, a_key);
 		}
 
-		void Get(const wchar_t* a_section, const wchar_t* a_key, bool& a_out)
+		void ReadInto(const wchar_t* a_section, const wchar_t* a_key, bool& a_out)
 		{
 			if (const auto v = Read(a_section, a_key)) {
 				a_out = std::wcstol(v->c_str(), nullptr, 10) != 0;
 			}
 		}
 
-		void Get(const wchar_t* a_section, const wchar_t* a_key, float& a_out, float a_min, float a_max)
+		void ReadInto(const wchar_t* a_section, const wchar_t* a_key, float& a_out, float a_min, float a_max)
 		{
 			if (const auto v = Read(a_section, a_key)) {
 				wchar_t*    end = nullptr;
@@ -115,8 +115,8 @@ namespace PNB
 		views[static_cast<int>(View::kAction)] = { false, 1.0f, 1.0f };
 		views[static_cast<int>(View::kFarTravel)] = { true, 3.0f, 1.5f };
 
-		Get(L"General", L"bEnabled", enabled);
-		Get(L"General", L"fEaseSeconds", easeSeconds, 0.0f, 10.0f);
+		ReadInto(L"General", L"bEnabled", enabled);
+		ReadInto(L"General", L"fEaseSeconds", easeSeconds, 0.0f, 10.0f);
 
 		struct Section
 		{
@@ -125,21 +125,21 @@ namespace PNB
 		};
 		for (const auto& [view, name] : { Section{ View::kFlight, L"Flight" }, Section{ View::kAction, L"ShipCinematics" }, Section{ View::kFarTravel, L"FarTravel" } }) {
 			auto& v = views[static_cast<int>(view)];
-			Get(name, L"bEnabled", v.enabled);
-			Get(name, L"fCameraDistance", v.distance, 0.25f, 50.0f);
-			Get(name, L"fLensZoom", v.zoom, 0.25f, 20.0f);
+			ReadInto(name, L"bEnabled", v.enabled);
+			ReadInto(name, L"fCameraDistance", v.distance, 0.25f, 50.0f);
+			ReadInto(name, L"fLensZoom", v.zoom, 0.25f, 20.0f);
 		}
 
-		Get(L"Cockpit", L"bLensZoom", cockpitZoomEnabled);
-		Get(L"Cockpit", L"fLensZoom", cockpitZoom, 0.25f, 20.0f);
-		Get(L"Cockpit", L"fCockpitRadius", cockpitRadius, 0.5f, 20.0f);
+		ReadInto(L"Cockpit", L"bLensZoom", cockpitZoomEnabled);
+		ReadInto(L"Cockpit", L"fLensZoom", cockpitZoom, 0.25f, 20.0f);
+		ReadInto(L"Cockpit", L"fCockpitRadius", cockpitRadius, 0.5f, 20.0f);
 
-		Get(L"Ship", L"fModelScale", shipModelScale, 0.05f, 4.0f);
+		ReadInto(L"Ship", L"fModelScale", shipModelScale, 0.05f, 4.0f);
 
 		gameIni = ReadSection(L"GameIniWhileFlying");
 
-		Get(L"Debug", L"bLogSettings", logSettings);
-		Get(L"Debug", L"bLogCamera", logCamera);
+		ReadInto(L"Debug", L"bLogSettings", logSettings);
+		ReadInto(L"Debug", L"bLogCamera", logCamera);
 
 		REX::INFO("Settings: enabled={}, ease {:.2f} s", enabled, easeSeconds);
 		for (int i = 0; i < static_cast<int>(View::kCount); ++i) {
