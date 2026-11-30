@@ -1,0 +1,600 @@
+#include "ShipCamera.h"
+
+// How it works
+// ------------
+// In third-person flight the game's camera sits a few ship-lengths behind your ship with a wide
+// lens. Up close and wide, the ship fills the screen and a planet thousands of kilometres away
+// looks like a ball next to it. The ship cinematics (docking, landing) film from much further
+// away through a narrower lens, which is why a station looks enormous in them.
+//
+// So, after the game has placed its ship camera each frame, this moves the picture (the render
+// camera under the camera root, as Cinematic Conversation Camera SF does) straight back along
+// the way the camera looks, `fCameraDistance` times as far from the ship, and narrows the lens
+// `fLensZoom` times. Planets, moons and the star grow by the lens zoom; your ship's size on screen
+// becomes zoom / distance of what it was. The game's own camera (aim, controls) is untouched,
+// and pulling back along the view line keeps the aim point at the centre of the screen.
+
+namespace PNB::ShipCamera
+{
+	namespace
+	{
+		using Clock = std::chrono::steady_clock;
+
+		// TESCameraState's per-frame update: the same slot Cinematic Conversation Camera SF hooks
+		// for the first-person, third-person and dialogue states (Starfield 1.16.244).
+		constexpr std::size_t kUpdateSlot = 12;
+
+		RE::NiPoint3 Sub(const RE::NiPoint3& a, const RE::NiPoint3& b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
+		RE::NiPoint3 Add(const RE::NiPoint3& a, const RE::NiPoint3& b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
+		RE::NiPoint3 Mul(const RE::NiPoint3& a, float s) { return { a.x * s, a.y * s, a.z * s }; }
+		float        Dot(const RE::NiPoint3& a, const RE::NiPoint3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+		float        Length(const RE::NiPoint3& a) { return std::sqrt(Dot(a, a)); }
+		bool         Finite(const RE::NiPoint3& a) { return std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(a.z); }
+
+		float MatrixError(const RE::NiMatrix3& a, const RE::NiMatrix3& b)
+		{
+			float err = 0.0f;
+			for (int r = 0; r < 3; ++r) {
+				for (int c = 0; c < 3; ++c) {
+					err = std::max(err, std::abs(a.entry[r][c] - b.entry[r][c]));
+				}
+			}
+			return err;
+		}
+
+		// Starfield's camera stores side / forward / up as rows 0 / 1 / 2 (measured for
+		// Cinematic Conversation Camera SF).
+		RE::NiPoint3 Forward(const RE::NiMatrix3& a_m) { return { a_m.entry[1][0], a_m.entry[1][1], a_m.entry[1][2] }; }
+
+		RE::NiAVObject* Root3D(RE::TESObjectREFR* a_ref)
+		{
+			if (!a_ref) {
+				return nullptr;
+			}
+			auto  lock = a_ref->loadedData.LockRead();
+			auto* data = *lock;
+			return data ? data->data3D.get() : nullptr;
+		}
+
+		// ---- object class names from MSVC RTTI (no version-specific addresses) ----
+
+		const char* ClassNameUnsafe(const void* a_obj)
+		{
+			const auto* vtbl = *reinterpret_cast<const std::uintptr_t* const*>(a_obj);
+			const auto* col = reinterpret_cast<const std::uint32_t*>(vtbl[-1]);
+			if (col[0] != 1) {
+				return "";
+			}
+			const auto imageBase = reinterpret_cast<std::uintptr_t>(col) - col[5];
+			return reinterpret_cast<const char*>(imageBase + col[3] + 16);
+		}
+
+		const char* ClassName(const void* a_obj)
+		{
+			if (!a_obj) {
+				return "";
+			}
+			__try {
+				return ClassNameUnsafe(a_obj);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return "";
+			}
+		}
+
+		bool IsClass(const void* a_obj, const char* a_mangled)
+		{
+			const char* name = ClassName(a_obj);
+			__try {
+				return std::strcmp(name, a_mangled) == 0;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+		}
+
+		// The render camera hangs off the camera root, possibly one node down.
+		RE::NiAVObject* FindRenderCamera(RE::NiAVObject* a_root, bool a_log)
+		{
+			if (!a_root || (!IsClass(a_root, ".?AVNiNode@@") && !IsClass(a_root, ".?AVBSFadeNode@@"))) {
+				if (a_log) {
+					REX::WARN("Camera root is a {}, not a node; can't search it", ClassName(a_root));
+				}
+				return nullptr;
+			}
+			for (auto& childPtr : static_cast<RE::NiNode*>(a_root)->children) {
+				auto* child = childPtr.get();
+				if (!child) {
+					continue;
+				}
+				if (a_log) {
+					REX::INFO("  camera root child {:p}: {}", static_cast<void*>(child), ClassName(child));
+				}
+				if (IsClass(child, ".?AVNiCamera@@")) {
+					return child;
+				}
+				if (IsClass(child, ".?AVNiNode@@")) {
+					for (auto& grandPtr : static_cast<RE::NiNode*>(child)->children) {
+						auto* grand = grandPtr.get();
+						if (grand && IsClass(grand, ".?AVNiCamera@@")) {
+							return grand;
+						}
+					}
+				}
+			}
+			return nullptr;
+		}
+
+		// ---- the camera root's world transform for this frame ----
+		// The game sets the root's local transform for this frame before our hook runs, but may
+		// not have refreshed its world transform yet. Computed from local once that has been
+		// seen to agree with the stored world transform for a run of frames.
+
+		RE::NiTransform FreshWorld(const RE::NiAVObject* a_node)
+		{
+			const auto* parent = a_node->parent;
+			if (!parent) {
+				return a_node->local;
+			}
+			const auto&     pw = parent->world;
+			RE::NiTransform out = a_node->world;
+			out.rotate = a_node->local.rotate * pw.rotate;
+			out.translate = Add(pw.translate, Mul(pw.rotate.Transpose() * a_node->local.translate, pw.scale));
+			out.scale = pw.scale * a_node->local.scale;
+			return out;
+		}
+
+		bool          g_trustLocal = false;
+		std::uint32_t g_localAgreeFrames = 0;
+
+		RE::NiTransform RootWorld(const RE::NiAVObject* a_root)
+		{
+			const auto fresh = FreshWorld(a_root);
+			if (!g_trustLocal) {
+				const bool agree = Length(Sub(fresh.translate, a_root->world.translate)) < 0.02f && MatrixError(fresh.rotate, a_root->world.rotate) < 0.02f;
+				g_localAgreeFrames = agree ? g_localAgreeFrames + 1 : 0;
+				if (g_localAgreeFrames >= 20) {
+					g_trustLocal = true;
+					REX::INFO("Camera root local transform is kept current by the game; using it for per-frame placement");
+				}
+				return a_root->world;
+			}
+			return fresh;
+		}
+
+		// ---- what the main thread measures for the camera hooks ----
+
+		std::atomic<float> g_shipDistance{ 0.0f };     // camera root to your ship's centre, metres (0: unknown)
+		std::atomic_bool   g_inCockpit{ false };       // the camera is at you: first person
+		std::atomic<float> g_forwardSign{ 1.0f };      // +1: the camera root's row 1 points the way it looks
+		std::atomic<float> g_shipRadius{ 0.0f };
+
+		// ---- the picture we've taken over ----
+
+		struct Owned
+		{
+			RE::NiAVObject* root{ nullptr };
+			RE::NiAVObject* cam{ nullptr };
+			RE::NiTransform l0{};             // the render camera's own local transform, put back after
+			bool            owned{ false };
+			RE::NiFrustum   baseFrustum{};    // the game's lens
+			RE::NiFrustum   written{};        // the lens we last wrote
+			bool            frustumOwned{ false };
+			float           amount{ 0.0f };   // the effect, eased in from 0 to 1
+			Clock::time_point last{};
+			int             view{ -1 };
+			bool            cockpit{ false };
+			Clock::time_point lastLog{};
+		};
+		Owned      g_own;
+		std::mutex g_mutex;
+		std::atomic<std::int64_t> g_lastFrame{ 0 };  // when a ship view last ran (steady clock ticks)
+		std::atomic_int           g_activeView{ -1 };
+		bool                      g_loggedSearch = false;
+
+		bool SameFrustum(const RE::NiFrustum& a, const RE::NiFrustum& b)
+		{
+			return a.left == b.left && a.right == b.right && a.top == b.top && a.bottom == b.bottom;
+		}
+
+		RE::NiTransform Compose(const RE::NiTransform& a_parentWorld, const RE::NiTransform& a_local)
+		{
+			RE::NiTransform out;
+			out.rotate = a_local.rotate * a_parentWorld.rotate;
+			out.translate = Add(a_parentWorld.translate, Mul(a_parentWorld.rotate.Transpose() * a_local.translate, a_parentWorld.scale));
+			out.scale = a_parentWorld.scale * a_local.scale;
+			return out;
+		}
+
+		float LensDegrees(const RE::NiFrustum& a_f)
+		{
+			// Horizontal, from the frustum as if it were plain maths (the game's may carry a scale;
+			// the ratio between two views is exact either way).
+			return 2.0f * std::atan(a_f.right) * 180.0f / std::numbers::pi_v<float>;
+		}
+
+		// Caller holds g_mutex.
+		void RestoreLocked(const char* a_why)
+		{
+			if (!g_own.owned || !g_own.cam) {
+				g_own.owned = false;
+				return;
+			}
+			auto* cam = g_own.cam;
+			cam->local = g_own.l0;
+			if (g_own.root && cam->parent == g_own.root) {
+				cam->world = Compose(g_own.root->world, g_own.l0);
+			}
+			if (g_own.frustumOwned) {
+				auto& f = static_cast<RE::NiCamera*>(cam)->viewFrustum;
+				if (SameFrustum(f, g_own.written)) {
+					f.left = g_own.baseFrustum.left;
+					f.right = g_own.baseFrustum.right;
+					f.top = g_own.baseFrustum.top;
+					f.bottom = g_own.baseFrustum.bottom;
+				}
+			}
+			g_own.owned = false;
+			g_own.frustumOwned = false;
+			g_own.amount = 0.0f;
+			g_own.view = -1;
+			g_activeView.store(-1, std::memory_order_relaxed);
+			if (Settings::Get().logCamera) {
+				REX::INFO("Camera given back to the game ({})", a_why);
+			}
+		}
+
+		void Frame(View a_view)
+		{
+			std::unique_lock lock(g_mutex, std::try_to_lock);
+			if (!lock.owns_lock()) {
+				return;  // the main thread is putting the camera back; never stall the engine
+			}
+			const auto& s = Settings::Get();
+			const auto& vs = s.For(a_view);
+			const auto  now = Clock::now();
+			g_lastFrame.store(now.time_since_epoch().count(), std::memory_order_relaxed);
+
+			auto* camera = RE::PlayerCamera::GetSingleton();
+			auto* root = camera ? camera->cameraRoot.get() : nullptr;
+			if (!root) {
+				return;
+			}
+			if (root != g_own.root || !g_own.cam || g_own.cam->parent != root) {
+				if (g_own.owned) {
+					RestoreLocked("camera root changed");
+				}
+				g_own.root = root;
+				g_own.cam = FindRenderCamera(root, !g_loggedSearch);
+				if (!g_loggedSearch) {
+					g_loggedSearch = true;
+					REX::INFO("Render camera search: {}", g_own.cam ? "found NiCamera under the camera root" : "not found; nothing will change");
+				}
+			}
+			auto* cam = g_own.cam;
+			if (!cam || cam->parent != root) {
+				return;
+			}
+
+			const bool cockpit = g_inCockpit.load(std::memory_order_relaxed);
+			const int  view = static_cast<int>(a_view);
+			auto&      frustum = static_cast<RE::NiCamera*>(cam)->viewFrustum;
+
+			// What the game's own camera looks like, for the log (to copy the cinematics' numbers).
+			if (s.logCamera && (view != g_own.view || cockpit != g_own.cockpit || now - g_own.lastLog > 5s)) {
+				const auto& base = g_own.frustumOwned && SameFrustum(frustum, g_own.written) ? g_own.baseFrustum : frustum;
+				REX::INFO("View: {}{} - the game's camera {:.1f} m from your ship's centre (ship radius {:.1f} m), lens {:.1f} degrees (frustum {:.4f} x {:.4f})",
+					ViewName(a_view), cockpit ? " (cockpit)" : "", g_shipDistance.load(std::memory_order_relaxed), g_shipRadius.load(std::memory_order_relaxed),
+					LensDegrees(base), base.right, base.top);
+				g_own.lastLog = now;
+			}
+
+			const bool wanted = s.enabled && vs.enabled && (!cockpit || s.cockpitZoomEnabled);
+			if (!wanted) {
+				if (g_own.owned) {
+					RestoreLocked(cockpit ? "cockpit" : "view off in the INI");
+				}
+				g_own.view = view;
+				g_own.cockpit = cockpit;
+				g_activeView.store(view, std::memory_order_relaxed);
+				return;
+			}
+
+			if (!g_own.owned) {
+				g_own.l0 = cam->local;
+				g_own.owned = true;
+				g_own.frustumOwned = false;
+				g_own.amount = 0.0f;
+				g_own.last = now;
+				if (s.logCamera) {
+					REX::INFO("Taking the picture: render camera local offset ({:.3f}, {:.3f}, {:.3f})", g_own.l0.translate.x, g_own.l0.translate.y, g_own.l0.translate.z);
+				}
+			}
+			if (view != g_own.view || cockpit != g_own.cockpit) {
+				g_own.amount = 0.0f;  // a new view eases in from the game's own framing
+			}
+			g_own.view = view;
+			g_own.cockpit = cockpit;
+			g_activeView.store(view, std::memory_order_relaxed);
+
+			const float dt = std::clamp(std::chrono::duration<float>(now - g_own.last).count(), 0.0f, 0.1f);
+			g_own.last = now;
+			g_own.amount = s.easeSeconds > 0.0f ? std::min(1.0f, g_own.amount + dt / s.easeSeconds) : 1.0f;
+			const float t = g_own.amount * g_own.amount * (3.0f - 2.0f * g_own.amount);  // smoothstep
+
+			const float distanceMult = cockpit ? 1.0f : 1.0f + (vs.distance - 1.0f) * t;
+			const float zoom = 1.0f + ((cockpit ? s.cockpitZoom : vs.zoom) - 1.0f) * t;
+
+			// The picture the game would draw, then moved back along the way it looks.
+			const auto pw = RootWorld(root);
+			const auto base = Compose(pw, g_own.l0);
+			auto       forward = Mul(Forward(pw.rotate), g_forwardSign.load(std::memory_order_relaxed));
+			const float shipDistance = g_shipDistance.load(std::memory_order_relaxed);
+			RE::NiPoint3 position = base.translate;
+			if (shipDistance > 0.0f && distanceMult != 1.0f && Finite(forward) && Length(forward) > 0.5f) {
+				position = Sub(base.translate, Mul(forward, (distanceMult - 1.0f) * shipDistance));
+			}
+			if (!Finite(position)) {
+				return;
+			}
+			const float invScale = pw.scale > 1e-6f ? 1.0f / pw.scale : 1.0f;
+			cam->world.rotate = base.rotate;
+			cam->world.translate = position;
+			cam->local.rotate = g_own.l0.rotate;
+			cam->local.translate = Mul(pw.rotate * Sub(position, pw.translate), invScale);
+
+			// The lens: the game's, narrowed. If the game wrote a new lens since our last frame,
+			// that's its new one.
+			if (frustum.right > 0.0f && frustum.top > 0.0f && !frustum.ortho) {
+				if (!g_own.frustumOwned || !SameFrustum(frustum, g_own.written)) {
+					g_own.baseFrustum = frustum;
+				}
+				const float z = std::max(zoom, 0.05f);
+				frustum.left = g_own.baseFrustum.left / z;
+				frustum.right = g_own.baseFrustum.right / z;
+				frustum.top = g_own.baseFrustum.top / z;
+				frustum.bottom = g_own.baseFrustum.bottom / z;
+				g_own.written = frustum;
+				g_own.frustumOwned = true;
+			}
+		}
+
+		template <View V>
+		struct UpdateHook
+		{
+			static void Thunk(void* a_state, void* a_arg)
+			{
+				Hook(a_state, a_arg);
+				Frame(V);
+			}
+			static inline REL::THookVFT<void(void*, void*)> Hook{
+				V == View::kFlight ? "PNB_FlightCamera" : V == View::kAction ? "PNB_ShipActionCamera" : "PNB_ShipFarTravelCamera",
+				REL::EHookStep::None,
+				V == View::kFlight ? RE::VTABLE::FlightCameraState[0] : V == View::kAction ? RE::VTABLE::ShipActionCameraState[0] : RE::VTABLE::ShipFarTravelCameraState[0],
+				kUpdateSlot,
+				Thunk
+			};
+		};
+
+		// ---- main-thread pieces ----
+
+		struct ScaledShip
+		{
+			RE::NiPointer<RE::NiAVObject> root;
+			float                         original{ 1.0f };
+		};
+		ScaledShip g_scaled;
+
+		struct AppliedOverride
+		{
+			RE::Setting* setting{ nullptr };
+			std::string  key;
+			std::string  previous;
+		};
+		std::vector<AppliedOverride> g_applied;
+		bool                         g_overridesActive = false;
+
+		RE::Setting* FindGameSetting(std::string_view a_key)
+		{
+			if (auto* prefs = RE::INIPrefSettingCollection::GetSingleton()) {
+				if (auto* s = prefs->GetSetting(a_key)) {
+					return s;
+				}
+			}
+			if (auto* ini = RE::INISettingCollection::GetSingleton()) {
+				return ini->GetSetting(a_key);
+			}
+			return nullptr;
+		}
+
+		std::string ValueText(const RE::Setting& a_s)
+		{
+			const auto key = a_s.GetKey();
+			switch (key.empty() ? '\0' : key[0]) {
+			case 'f':
+				return std::format("{}", a_s.GetValue<float>(0.0f));
+			case 'i':
+				return std::format("{}", a_s.GetValue<std::int32_t>(0));
+			case 'u':
+				return std::format("{}", a_s.GetValue<std::uint32_t>(0));
+			case 'b':
+				return a_s.GetValue<bool>(false) ? "1" : "0";
+			default:
+				return "?";
+			}
+		}
+
+		bool SetFromText(RE::Setting& a_s, const std::string& a_text)
+		{
+			const auto key = a_s.GetKey();
+			try {
+				switch (key.empty() ? '\0' : key[0]) {
+				case 'f':
+					return a_s.SetValue<float>(std::stof(a_text));
+				case 'i':
+					return a_s.SetValue<std::int32_t>(std::stoi(a_text));
+				case 'u':
+					return a_s.SetValue<std::uint32_t>(static_cast<std::uint32_t>(std::stoul(a_text)));
+				case 'b':
+					return a_s.SetValue<bool>(std::stoi(a_text) != 0);
+				default:
+					return false;
+				}
+			} catch (...) {
+				return false;
+			}
+		}
+
+		void ApplyOverrides(bool a_active)
+		{
+			const auto& s = Settings::Get();
+			if (a_active == g_overridesActive) {
+				return;
+			}
+			g_overridesActive = a_active;
+			if (a_active) {
+				for (const auto& o : s.gameIni) {
+					auto* setting = FindGameSetting(o.key);
+					if (!setting) {
+						REX::WARN("[GameIniWhileFlying] {}: the game has no such setting (written as name:Section, e.g. fFlightCameraFOV:FlightCamera)", o.key);
+						continue;
+					}
+					const auto previous = ValueText(*setting);
+					if (SetFromText(*setting, o.value)) {
+						g_applied.push_back({ setting, o.key, previous });
+						REX::INFO("While flying: {} = {} (was {})", o.key, o.value, previous);
+					} else {
+						REX::WARN("[GameIniWhileFlying] {}: couldn't set it to {}", o.key, o.value);
+					}
+				}
+			} else {
+				for (const auto& a : g_applied) {
+					SetFromText(*a.setting, a.previous);
+				}
+				if (!g_applied.empty()) {
+					REX::INFO("Left the ship views: {} game setting(s) put back", g_applied.size());
+				}
+				g_applied.clear();
+			}
+		}
+
+		void ScaleShip(RE::NiAVObject* a_shipRoot, bool a_active, float a_scale)
+		{
+			if (g_scaled.root && (!a_active || g_scaled.root.get() != a_shipRoot)) {
+				g_scaled.root->local.scale = g_scaled.original;
+				REX::INFO("Ship model back to its own size");
+				g_scaled.root.reset();
+			}
+			if (a_active && a_shipRoot && !g_scaled.root) {
+				g_scaled.root.reset(a_shipRoot);
+				g_scaled.original = a_shipRoot->local.scale;
+				REX::INFO("Ship model shown at x{:.2f} (third-person flight only; it still collides and docks at its real size)", a_scale);
+			}
+			if (g_scaled.root) {
+				g_scaled.root->local.scale = g_scaled.original * a_scale;
+			}
+		}
+
+		std::uint32_t g_signVotes = 0;
+	}
+
+	bool Install()
+	{
+		int installed = 0;
+		const auto enable = [&](auto& a_hook, const char* a_what) {
+			if (a_hook.Enable()) {
+				++installed;
+				REX::INFO("Hooked the {} camera", a_what);
+			} else {
+				REX::WARN("Could not hook the {} camera", a_what);
+			}
+		};
+		enable(UpdateHook<View::kFlight>::Hook, "flight");
+		enable(UpdateHook<View::kAction>::Hook, "ship cinematic");
+		enable(UpdateHook<View::kFarTravel>::Hook, "far travel");
+		return installed > 0;
+	}
+
+	void MainThreadFrame()
+	{
+		const auto& s = Settings::Get();
+		auto*       player = RE::PlayerCharacter::GetSingleton();
+		auto*       camera = RE::PlayerCamera::GetSingleton();
+		auto*       root = camera ? camera->cameraRoot.get() : nullptr;
+
+		const auto now = Clock::now();
+		const auto last = Clock::time_point(Clock::duration(g_lastFrame.load(std::memory_order_relaxed)));
+		const bool shipViewRunning = now - last < 150ms;
+
+		// Your ship and the camera, measured for the camera hooks.
+		RE::NiAVObject* shipRoot = nullptr;
+		if (player && root && shipViewRunning) {
+			auto* ship = player->GetSpaceship();
+			shipRoot = Root3D(ship);
+			auto* you = Root3D(player);
+			if (shipRoot) {
+				const auto& bound = shipRoot->worldBound;
+				const auto  centre = bound.radius > 0.0f && Finite(bound.center) ? bound.center : shipRoot->world.translate;
+				const auto  toShip = Sub(centre, root->world.translate);
+				const float distance = Length(toShip);
+				if (std::isfinite(distance)) {
+					g_shipDistance.store(distance, std::memory_order_relaxed);
+					g_shipRadius.store(bound.radius, std::memory_order_relaxed);
+				}
+				// Which way the camera root's "forward" row points: towards the ship in third person.
+				if (distance > std::max(bound.radius, 5.0f) * 1.05f) {
+					const float d = Dot(Forward(root->world.rotate), toShip);
+					const float sign = g_forwardSign.load(std::memory_order_relaxed);
+					if (d * sign < 0.0f) {
+						if (++g_signVotes >= 30) {
+							g_forwardSign.store(-sign, std::memory_order_relaxed);
+							g_signVotes = 0;
+							REX::INFO("The camera looks along its root's -row 1; pulling back that way");
+						}
+					} else {
+						g_signVotes = 0;
+					}
+				}
+			}
+			g_inCockpit.store(you && Length(Sub(you->world.translate, root->world.translate)) < s.cockpitRadius, std::memory_order_relaxed);
+		}
+
+		// A ship view that ended: the camera goes back to the game before the next view draws.
+		if (!shipViewRunning) {
+			std::lock_guard lock(g_mutex);
+			if (g_own.owned) {
+				RestoreLocked("left the ship views");
+			}
+		}
+
+		const bool flyingThirdPerson = shipViewRunning && g_activeView.load(std::memory_order_relaxed) == static_cast<int>(View::kFlight) &&
+		                               !g_inCockpit.load(std::memory_order_relaxed);
+		ScaleShip(shipRoot, s.enabled && flyingThirdPerson && std::abs(s.shipModelScale - 1.0f) > 0.001f, s.shipModelScale);
+		ApplyOverrides(s.enabled && shipViewRunning && !s.gameIni.empty());
+	}
+
+	void LogGameSettings()
+	{
+		static constexpr std::array kWords{ "flight", "ship", "space", "fov", "planet", "celestial", "orbit", "sun", "star", "dock", "land", "takeoff" };
+		const auto matches = [](std::string_view a_key) {
+			std::string lower(a_key);
+			std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return std::ranges::any_of(kWords, [&](const char* w) { return lower.find(w) != std::string::npos; });
+		};
+		const auto dump = [&](RE::INISettingCollection* a_collection, const char* a_name) {
+			if (!a_collection) {
+				REX::WARN("{}: not available", a_name);
+				return;
+			}
+			int n = 0;
+			for (const auto* setting : a_collection->settings) {
+				if (setting && matches(setting->GetKey())) {
+					REX::INFO("  {} {} = {}", a_name, setting->GetKey(), ValueText(*setting));
+					++n;
+				}
+			}
+			REX::INFO("{}: {} matching setting(s)", a_name, n);
+		};
+		REX::INFO("Game settings about ships, flight, space and the lens (for [GameIniWhileFlying]):");
+		dump(RE::INISettingCollection::GetSingleton(), "INI");
+		dump(RE::INIPrefSettingCollection::GetSingleton(), "Prefs");
+	}
+}

@@ -1,0 +1,153 @@
+#include "Settings.h"
+
+namespace PNB
+{
+	namespace
+	{
+		// The shipped INI, then the user's own copy over it (a mod-manager update never touches the _user file).
+		constexpr auto kIniPath = L".\\Data\\SFSE\\Plugins\\PlanetsNotBalls.ini";
+		constexpr auto kUserIniPath = L".\\Data\\SFSE\\Plugins\\PlanetsNotBalls_user.ini";
+
+		std::optional<std::wstring> ReadRaw(const wchar_t* a_path, const wchar_t* a_section, const wchar_t* a_key)
+		{
+			wchar_t buffer[256]{};
+			constexpr auto kMissing = L"\x01";
+			::GetPrivateProfileStringW(a_section, a_key, kMissing, buffer, static_cast<DWORD>(std::size(buffer)), a_path);
+			if (std::wstring_view{ buffer } == kMissing) {
+				return std::nullopt;
+			}
+			return std::wstring{ buffer };
+		}
+
+		std::optional<std::wstring> Read(const wchar_t* a_section, const wchar_t* a_key)
+		{
+			if (auto user = ReadRaw(kUserIniPath, a_section, a_key)) {
+				return user;
+			}
+			return ReadRaw(kIniPath, a_section, a_key);
+		}
+
+		void Get(const wchar_t* a_section, const wchar_t* a_key, bool& a_out)
+		{
+			if (const auto v = Read(a_section, a_key)) {
+				a_out = std::wcstol(v->c_str(), nullptr, 10) != 0;
+			}
+		}
+
+		void Get(const wchar_t* a_section, const wchar_t* a_key, float& a_out, float a_min, float a_max)
+		{
+			if (const auto v = Read(a_section, a_key)) {
+				wchar_t*    end = nullptr;
+				const float f = std::wcstof(v->c_str(), &end);
+				if (end != v->c_str() && std::isfinite(f)) {
+					a_out = std::clamp(f, a_min, a_max);
+				}
+			}
+		}
+
+		std::string Narrow(std::wstring_view a_text)
+		{
+			std::string out;
+			for (const wchar_t c : a_text) {
+				out.push_back(c < 0x80 ? static_cast<char>(c) : '?');
+			}
+			return out;
+		}
+
+		std::string Trim(std::string a_text)
+		{
+			const auto first = a_text.find_first_not_of(" \t");
+			const auto last = a_text.find_last_not_of(" \t\r\n");
+			return first == std::string::npos ? std::string{} : a_text.substr(first, last - first + 1);
+		}
+
+		// key=value lines of a section; the user INI's section, if it has one, replaces the shipped one.
+		std::vector<GameIniOverride> ReadSection(const wchar_t* a_section)
+		{
+			std::vector<GameIniOverride> out;
+			for (const auto* path : { kUserIniPath, kIniPath }) {
+				std::vector<wchar_t> buffer(32768);
+				const auto           n = ::GetPrivateProfileSectionW(a_section, buffer.data(), static_cast<DWORD>(buffer.size()), path);
+				if (n == 0) {
+					continue;
+				}
+				for (const wchar_t* p = buffer.data(); *p; p += std::wcslen(p) + 1) {
+					const std::string line = Trim(Narrow(p));
+					if (line.empty() || line[0] == ';' || line[0] == '#') {
+						continue;
+					}
+					const auto eq = line.find('=');
+					if (eq == std::string::npos) {
+						continue;
+					}
+					out.push_back({ Trim(line.substr(0, eq)), Trim(line.substr(eq + 1)) });
+				}
+				break;
+			}
+			return out;
+		}
+	}
+
+	const char* ViewName(View a_view)
+	{
+		switch (a_view) {
+		case View::kFlight:
+			return "flight";
+		case View::kAction:
+			return "ship cinematic";
+		case View::kFarTravel:
+			return "far travel";
+		default:
+			return "?";
+		}
+	}
+
+	Settings& Settings::Get()
+	{
+		static Settings settings;
+		return settings;
+	}
+
+	void Settings::Load()
+	{
+		// Defaults, also used for anything an INI leaves out.
+		views[static_cast<int>(View::kFlight)] = { true, 4.0f, 2.0f };
+		views[static_cast<int>(View::kAction)] = { false, 1.0f, 1.0f };
+		views[static_cast<int>(View::kFarTravel)] = { true, 3.0f, 1.5f };
+
+		Get(L"General", L"bEnabled", enabled);
+		Get(L"General", L"fEaseSeconds", easeSeconds, 0.0f, 10.0f);
+
+		struct Section
+		{
+			View           view;
+			const wchar_t* name;
+		};
+		for (const auto& [view, name] : { Section{ View::kFlight, L"Flight" }, Section{ View::kAction, L"ShipCinematics" }, Section{ View::kFarTravel, L"FarTravel" } }) {
+			auto& v = views[static_cast<int>(view)];
+			Get(name, L"bEnabled", v.enabled);
+			Get(name, L"fCameraDistance", v.distance, 0.25f, 50.0f);
+			Get(name, L"fLensZoom", v.zoom, 0.25f, 20.0f);
+		}
+
+		Get(L"Cockpit", L"bLensZoom", cockpitZoomEnabled);
+		Get(L"Cockpit", L"fLensZoom", cockpitZoom, 0.25f, 20.0f);
+		Get(L"Cockpit", L"fCockpitRadius", cockpitRadius, 0.5f, 20.0f);
+
+		Get(L"Ship", L"fModelScale", shipModelScale, 0.05f, 4.0f);
+
+		gameIni = ReadSection(L"GameIniWhileFlying");
+
+		Get(L"Debug", L"bLogSettings", logSettings);
+		Get(L"Debug", L"bLogCamera", logCamera);
+
+		REX::INFO("Settings: enabled={}, ease {:.2f} s", enabled, easeSeconds);
+		for (int i = 0; i < static_cast<int>(View::kCount); ++i) {
+			const auto& v = views[i];
+			REX::INFO("  {}: {} - camera distance x{:.2f}, lens zoom x{:.2f} (your ship {:.0f}% of its size on screen, planets {:.0f}%)",
+				ViewName(static_cast<View>(i)), v.enabled ? "on" : "off", v.distance, v.zoom, 100.0f * v.zoom / v.distance, 100.0f * v.zoom);
+		}
+		REX::INFO("  cockpit lens zoom: {} x{:.2f}; ship model scale x{:.2f}; {} game INI override(s) while flying",
+			cockpitZoomEnabled ? "on" : "off", cockpitZoom, shipModelScale, gameIni.size());
+	}
+}
