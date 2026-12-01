@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.2 - 2026-11-30 (test build)
+
+### Added
+- **In combat** (`[Combat]`, F1 > Testing): flight and far travel ease over to their own zoom and
+  planets vs your ship while you're in combat, and back when the fight is over. The game's own
+  framing by default (x1 and x1), so combat plays as the game has it. The log says "You're in
+  combat" and "Combat: easing to zoom ...".
+
+### Changed
+- The camera eases smoothly between numbers (between the flight and combat cameras, and as the
+  settings change), where it used to start each view again from the game's framing.
+
 ## 0.2.1 - 2026-11-30 (test build)
 
 ### Changed

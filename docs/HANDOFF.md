@@ -7,7 +7,7 @@ folder paths here: the repository is public. Read README.md (what the mod does) 
 SF's (its docs/HANDOFF.md), and are in the user's `starfield-sfse-modding` skill (load it at the
 start of a session).
 
-Last updated: 0.2.0 (2026-11-30).
+Last updated: 0.2.2 (2026-11-30).
 
 ## Working rules
 
@@ -89,6 +89,11 @@ Last updated: 0.2.0 (2026-11-30).
   thread (an SFSE permanent task) measures the camera-to-ship distance (ship 3D world bound
   centre), whether you're in the cockpit (camera within `fCockpitRadius` of you), and puts the
   render camera and frustum back once no ship view has run for 150 ms.
+- Combat (0.2.2): the player's Actor::IsInCombat (vtable +0xB58 in 1.16.244, from CCC SF) on the
+  main thread each frame while a ship view runs; flight and far travel ease to `[Combat]` (x1/x1
+  default). The ship's turning in combat is left alone (the user: key for combat, perks manage it).
+- Easing (0.2.2): the hook keeps the pull-back and zoom it's at and moves them towards the target
+  exponentially (95% in fEaseSeconds); the main thread's lens follows the hook's zoom (g_zoomNow).
 - The cockpit (first person in the flight state; the camera ~19 m from the ship's origin) is left
   alone (0.2.1 removed the cockpit lens zoom: it was a frustum change too).
 - `[Ship] fModelScale` scales the ship's 3D root (picture only), third-person flight only.

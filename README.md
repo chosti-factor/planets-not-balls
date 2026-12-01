@@ -30,6 +30,8 @@ its usual size and everything else is that many times bigger.
 
 - **Third-person flight:** zoom ×4, planets ×4. Your ship looks as big as usual, and planets
   and stations look four times as big.
+- **In combat:** the game's own framing by default (zoom ×1, planets ×1), eased in and out as
+  a fight starts and ends. It has its own zoom and planets settings.
 - **Grav jumps and far travel:** ×3 and ×3. With Seamless Grav Jumps, grav jumps stay in the
   flight camera and use its settings.
 - **Ship cinematics (docking, landing, takeoff):** left alone by default. Docking camera mods

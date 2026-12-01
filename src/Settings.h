@@ -44,6 +44,11 @@ namespace PNB
 
 		ViewSettings views[static_cast<int>(View::kCount)];
 
+		// In combat (0.2.2): flight and far travel switch to these while you're in combat (the game's
+		// own framing by default: combat, and the perks that tune it, are left as the game has them).
+		// enabled: off keeps the flight numbers in combat too.
+		ViewSettings combat{ true, 1.0f, 1.0f };
+
 		float cockpitRadius{ 3.0f };  // the camera within this many metres of you: you're in the cockpit
 
 		float shipModelScale{ 1.0f };  // third-person flight only, the picture only

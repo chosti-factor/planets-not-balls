@@ -3,7 +3,7 @@
 The working list. What to test in each build and what the log (`PlanetsNotBalls.log`) should say
 for each item; ticked as items are done, items added as they come up.
 
-Last updated: 0.2.1 (2026-11-30).
+Last updated: 0.2.2 (2026-11-30).
 
 ## Test 0.2.0
 
@@ -28,29 +28,27 @@ Last updated: 0.2.1 (2026-11-30).
 - [ ] Log at start: the `Game settings about ships, flight, space and the lens` list (INI and
       Prefs), for candidates for `[GameIniWhileFlying]`.
 
-## Test 0.2.1
+## Test 0.2.2
 
-- [ ] The zoom works: F1 > Testing, flight Zoom x2 and Planets x1: everything twice as big as with
-      the mod off. Log: `Zoom: the game's ship lens 90.0 degrees, narrowed to 53.1 at x2.00`, and the
-      `View: flight` lines' "lens on screen" near 53 degrees (it was 90 in 0.2.0). If it stays 90,
-      the game reads its ship lens setting only at some other moment: next, the game's set-FOV call.
-- [ ] F1 > Experimental > Zoom through the game's set-FOV, on: does the zoom work that way? Log
-      at start: `Experimental zoom: hooked ...` three times (with Cinematic Conversation Camera SF
-      installed: "another mod's hook, kept in the chain"); while flying, every 5 s:
-      `Experimental zoom x4.00, the last 5 s: the camera's lens update: N calls (90.0 -> 28.1
-      degrees); ...`. 0 calls on all three: the flight lens comes from somewhere else.
-      Also check conversations still get Cinematic Conversation Camera SF's lens.
-- [ ] Defaults (zoom x4, planets x4): your ship its usual size, planets and stations four times as
-      big. Is that the look? (A style call, the defaults can change.)
-- [ ] Leaving the pilot's seat: the game's ship lens back to 90 (Settings > Display shows 90). Log:
-      `Zoom off: the game's ship lens back to 90.0 degrees`.
-- [ ] A grav jump (Seamless Grav Jumps): your ship no longer shrinks to a dot. Log: `View: flight`
-      lines during it show the game's camera at 63-89 m, "usually" staying near 51 m.
-- [ ] Cockpit, then third person, several times: the picture never jumps towards the ship. Log:
-      at most one `The flight camera looks along its root's ...` line per session (none expected).
-- [ ] Ship target markers on their targets at x4 zoom.
+- [ ] A fight: the camera eases to the game's framing as it starts and back to your flight zoom as
+      it ends. Log: `You're in combat`, `Combat: easing to zoom x1.00, planets x1.00`, then `You're
+      out of combat`, `Out of combat: easing to zoom ...`. If combat never shows in the log, the
+      player isn't flagged in combat during ship fights: another check is needed.
+- [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
+- [ ] Settings > Display still shows your normal ship FOV after a fight.
 
 ## Tested
+
+- [x] 0.2.1 (2026-11-30): "works much better"; all five test points passed (the zoom, the
+      experimental switch, grav jumps, the cockpit, the ship FOV and Cinematic Conversation Camera
+      SF's lens after). The zoom works through the game's ship lens setting: lens on screen 23.8
+      degrees at x4.76, where most of the session was flown (planets x4). The experimental route
+      wasn't needed; its second hook (113316 +0x1FD) didn't install (not an E8 call there: likely
+      Cinematic Conversation Camera SF's hook in another form). Asked for: camera sensitivity at
+      high zoom (pending: controller or mouse, ship steering or free look?); a combat camera at the
+      game's framing (0.2.2; the ship's turning in combat, and the perks that tune it, stay
+      untouched, the user's call); planet textures too low-res up close (the user has a high-res
+      pack: exploring detail layers).
 
 - [x] 0.2.0 (log of 2026-11-30): the F1 page loaded (17 settings) and changes applied mid-flight
       within half a second; the game's third-person ship lens is 90 degrees (Prefs fTPShipFOV),
@@ -70,6 +68,12 @@ Last updated: 0.2.1 (2026-11-30).
       ship too small (planets x4, ship 50%). Led to 0.2.0's two sliders.
 
 ## Next
+
+- [ ] Camera sensitivity that follows the zoom (a slider, 0-100%, default to be tested): the game's
+      `fShipReticleMovementSensitivity:Controls` (Prefs, 1.0) and/or `fHeadingFlightSensitivity:Controls`
+      (INI, 1.3), scaled while zooming and put back after, as the lens. Waiting on: controller or
+      mouse, and which movement felt too fast.
+- [ ] Planet detail layers: research (see HANDOFF).
 
 - [ ] Tune the flight defaults from the 0.2.0 test and the cinematics' logged numbers (a style
       decision: ask before changing defaults).

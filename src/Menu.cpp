@@ -50,6 +50,13 @@ namespace PNB::Menu
 				"How many times bigger planets, moons, stations far away and the star look next to your ship than in the game's view. The camera moves this many times further back from your ship, so your ship gets smaller while everything far away stays the size the zoom makes it.",
 				"Flight", "bEnabled" },
 
+			{ "Testing", "In combat", "Combat", "bEnabled", "Own camera in combat", Kind::kBool, 0, 1, nullptr,
+				"In combat, flight (and far travel) ease over to the zoom and planets below, and back when the fight is over. They're the game's own framing by default, so combat plays as the game has it. Off: the flight camera stays as it is in combat." },
+			{ "Testing", "In combat", "Combat", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"The zoom in combat (x1.00: the game's lens).", "Combat", "bEnabled" },
+			{ "Testing", "In combat", "Combat", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship in combat (x1.0: the game's camera distance).", "Combat", "bEnabled" },
+
 			{ "Testing", "Grav jumps and far travel", "FarTravel", "bEnabled", "Far travel camera", Kind::kBool, 0, 1, nullptr,
 				"The grav jump and far travel camera. With Seamless Grav Jumps, grav jumps stay in the flight camera and use its settings instead." },
 			{ "Testing", "Grav jumps and far travel", "FarTravel", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
@@ -67,7 +74,7 @@ namespace PNB::Menu
 				"Test option: your ship's model drawn at this size in third-person flight (x1.00 its real size). Only the picture: it still collides and docks at its real size, and it changes its size next to stations and other ships too." },
 
 			{ "Testing", "Transitions", "General", "fEaseSeconds", "Ease in (seconds)", Kind::kFloat, 0.0f, 3.0f, "%.2f",
-				"How long the effect takes to come in when a ship view starts (0: at once)." },
+				"How long the camera takes to ease to new numbers: when a ship view starts, and between the flight and combat cameras (0: at once)." },
 
 			// ---- Experimental: other ways of doing things, to try ----
 			{ "Experimental", "How the zoom is done", "Experimental", "bZoomThroughSetFov", "Zoom through the game's set-FOV", Kind::kBool, 0, 1, nullptr,

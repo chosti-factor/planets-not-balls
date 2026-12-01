@@ -167,6 +167,10 @@ namespace PNB
 			}
 		}
 
+		ReadInto(L"Combat", L"bEnabled", combat.enabled);
+		ReadInto(L"Combat", L"fZoom", combat.zoom, 1.0f, 8.0f);
+		ReadInto(L"Combat", L"fPlanetScale", combat.planetScale, 1.0f, 20.0f);
+
 		ReadInto(L"Cockpit", L"fCockpitRadius", cockpitRadius, 0.5f, 20.0f);
 
 		ReadInto(L"Ship", L"fModelScale", shipModelScale, 0.05f, 4.0f);
@@ -187,6 +191,7 @@ namespace PNB
 			REX::INFO("  {}: {} - zoom x{:.2f}, planets x{:.2f} next to your ship (camera x{:.2f} as far back; your ship {:.0f}% of the game's size on screen, planets x{:.2f})",
 				ViewName(static_cast<View>(i)), v.enabled ? "on" : "off", v.zoom, v.planetScale, v.Distance(), 100.0f * v.ShipOnScreen(), v.zoom);
 		}
+		REX::INFO("  in combat: {} - zoom x{:.2f}, planets x{:.2f}", combat.enabled ? "its own camera" : "the flight camera", combat.zoom, combat.planetScale);
 		REX::INFO("  ship model scale x{:.2f}; {} game INI override(s) while flying; zoom through {}", shipModelScale, gameIni.size(),
 			zoomThroughSetFov ? "the game's set-FOV (experimental)" : "the game's ship lens setting");
 	}

@@ -171,7 +171,8 @@ namespace PNB::ShipCamera
 		// slowly, so the few seconds of a boost or a grav jump (the game moves the camera back to
 		// 63-89 m from about 51) aren't multiplied by the pull-back.
 		std::atomic<float> g_normalDistance{ 0.0f };
-		std::atomic<float> g_lensEase{ 0.0f };         // the hook's eased amount (0-1), for the main thread's lens
+		std::atomic<float> g_zoomNow{ 1.0f };          // the eased zoom the hook is at, for the main thread's lens
+		std::atomic_bool   g_inCombat{ false };        // you're in combat (main thread, the game's own check)
 
 		// ---- the picture we've taken over ----
 
@@ -181,7 +182,9 @@ namespace PNB::ShipCamera
 			RE::NiAVObject* cam{ nullptr };
 			RE::NiTransform l0{};             // the render camera's own local transform, put back after
 			bool            owned{ false };
-			float           amount{ 0.0f };   // the effect, eased in from 0 to 1
+			float           distance{ 1.0f };  // the pull-back and the zoom now, easing towards the settings
+			float           zoom{ 1.0f };
+			bool            combat{ false };
 			Clock::time_point last{};
 			int             view{ -1 };
 			bool            cockpit{ false };
@@ -222,8 +225,9 @@ namespace PNB::ShipCamera
 				cam->world = Compose(g_own.root->world, g_own.l0);
 			}
 			g_own.owned = false;
-			g_own.amount = 0.0f;
-			g_lensEase.store(0.0f, std::memory_order_relaxed);
+			g_own.distance = 1.0f;
+			g_own.zoom = 1.0f;
+			g_zoomNow.store(1.0f, std::memory_order_relaxed);
 			g_own.view = -1;
 			g_activeView.store(-1, std::memory_order_relaxed);
 			if (Settings::Get().logCamera) {
@@ -290,28 +294,40 @@ namespace PNB::ShipCamera
 			if (!g_own.owned) {
 				g_own.l0 = cam->local;
 				g_own.owned = true;
-				g_own.amount = 0.0f;
+				g_own.distance = 1.0f;
+				g_own.zoom = 1.0f;
 				g_own.last = now;
 				if (s.logCamera) {
 					REX::INFO("Taking the picture: render camera local offset ({:.3f}, {:.3f}, {:.3f})", g_own.l0.translate.x, g_own.l0.translate.y, g_own.l0.translate.z);
 				}
 			}
-			if (view != g_own.view || cockpit != g_own.cockpit) {
-				g_own.amount = 0.0f;  // a new view eases in from the game's own framing
-			}
 			g_own.view = view;
 			g_own.cockpit = cockpit;
 			g_activeView.store(view, std::memory_order_relaxed);
 
+			// The numbers to be at: the view's, or the combat camera's in combat (flight and far travel).
+			const bool combat = s.combat.enabled && g_inCombat.load(std::memory_order_relaxed) && a_view != View::kAction;
+			const auto& target = combat ? s.combat : vs;
+			if (combat != g_own.combat) {
+				g_own.combat = combat;
+				if (s.logCamera) {
+					REX::INFO("{}: easing to zoom x{:.2f}, planets x{:.2f}", combat ? "Combat" : "Out of combat", target.Zoom(), target.Distance());
+				}
+			}
+
+			// Eased towards them (0.2.2: also between the flight and combat cameras, smoothly, where
+			// 0.2.1 started each view again from the game's framing): about 95% of the way in the
+			// ease time.
 			const float dt = std::clamp(std::chrono::duration<float>(now - g_own.last).count(), 0.0f, 0.1f);
 			g_own.last = now;
-			g_own.amount = s.easeSeconds > 0.0f ? std::min(1.0f, g_own.amount + dt / s.easeSeconds) : 1.0f;
-			const float t = g_own.amount * g_own.amount * (3.0f - 2.0f * g_own.amount);  // smoothstep
-			g_lensEase.store(t, std::memory_order_relaxed);
+			const float k = s.easeSeconds > 0.0f ? 1.0f - std::exp(-3.0f * dt / s.easeSeconds) : 1.0f;
+			g_own.distance += (target.Distance() - g_own.distance) * k;
+			g_own.zoom += (target.Zoom() - g_own.zoom) * k;
+			g_zoomNow.store(g_own.zoom, std::memory_order_relaxed);
 
 			// The picture the game would draw, then moved back along the way it looks, by the pull-back
 			// times your usual distance from the ship (not the game's longer one during a jump).
-			const float distanceMult = 1.0f + (vs.Distance() - 1.0f) * t;
+			const float distanceMult = g_own.distance;
 			const auto  pw = RootWorld(root);
 			const auto  base = Compose(pw, g_own.l0);
 			const auto  forward = Mul(Forward(pw.rotate), g_forwardSign.load(std::memory_order_relaxed));
@@ -691,6 +707,16 @@ namespace PNB::ShipCamera
 			}
 		}
 
+		// In combat: the game's own check (Actor::IsInCombat is vtable +0xB58 in 1.16.244, not where
+		// CommonLibSF puts it; found for Cinematic Conversation Camera SF).
+		if (player && shipViewRunning) {
+			const auto* vtable = *reinterpret_cast<const std::uintptr_t* const*>(player);
+			const bool  combat = reinterpret_cast<bool (*)(RE::Actor*)>(vtable[0xB58 / sizeof(std::uintptr_t)])(player);
+			if (combat != g_inCombat.exchange(combat, std::memory_order_relaxed)) {
+				REX::INFO("You're {} combat", combat ? "in" : "out of");
+			}
+		}
+
 		// A ship view that ended: the camera goes back to the game before the next view draws.
 		if (!shipViewRunning) {
 			std::lock_guard lock(g_mutex);
@@ -707,9 +733,8 @@ namespace PNB::ShipCamera
 		const int  activeView = g_activeView.load(std::memory_order_relaxed);
 		const bool lensView = shipViewRunning && !g_inCockpit.load(std::memory_order_relaxed) &&
 		                      (activeView == static_cast<int>(View::kFlight) || activeView == static_cast<int>(View::kFarTravel));
-		const auto& lensSettings = s.For(lensView ? static_cast<View>(activeView) : View::kFlight);
-		const float zoom = 1.0f + (lensSettings.Zoom() - 1.0f) * g_lensEase.load(std::memory_order_relaxed);
-		const bool  zooming = s.enabled && lensView && lensSettings.enabled && lensSettings.Zoom() > 1.001f;
+		const float zoom = g_zoomNow.load(std::memory_order_relaxed);
+		const bool  zooming = s.enabled && lensView && zoom > 1.001f;
 		ApplyLens(zooming && !s.zoomThroughSetFov, zoom);
 		g_setFovZoom.store(zooming && s.zoomThroughSetFov ? zoom : 1.0f, std::memory_order_relaxed);
 
