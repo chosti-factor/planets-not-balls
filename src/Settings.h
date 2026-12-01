@@ -50,6 +50,10 @@ namespace PNB
 
 		std::vector<GameIniOverride> gameIni;
 
+		// Experimental (0.2.1): the zoom put on the lens the game hands its camera's set-FOV, at the
+		// three places that call it, instead of through the game's ship lens setting.
+		bool zoomThroughSetFov{ false };
+
 		bool logSettings{ true };
 		bool logCamera{ true };
 

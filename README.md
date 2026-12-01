@@ -37,8 +37,8 @@ its usual size and everything else is that many times bigger.
 - **Cockpit:** left as the game has it.
 - **Test options:** draw your ship's model smaller (`[Ship] fModelScale`), and change any of
   the game's INI settings only while flying (`[GameIniWhileFlying]`).
-- **F1 settings page** (with SFSE Menu Framework): General (the mod's master switch) and
-  Testing (every option). Changes apply at once.
+- **F1 settings page** (with SFSE Menu Framework): General (the mod's master switch), Testing
+  (every option) and Experimental (other ways of doing things, to try). Changes apply at once.
 
 Only the picture moves back, along the line the camera looks down, so the aim point stays at
 the centre of the screen. The effect eases in over 0.75 s

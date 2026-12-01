@@ -75,6 +75,12 @@ Last updated: 0.2.0 (2026-11-30).
   game's set-FOV (Cinematic Conversation Camera SF hooks it at ID 64682 +0xF43; it writes
   PlayerCamera +280 and the render frustum). Risk: if the game saved its Prefs while the narrowed
   lens is set, it would keep it (pause stops the views, so it's put back before a settings menu).
+- Experimental (0.2.1, `[Experimental] bZoomThroughSetFov`): the zoom on the value handed to
+  set-FOV (113443) at its three callers, 64682 +0xF43, 113316 +0x1FD, 113488 +0x498 (CCC SF's
+  findings; the session couldn't read Starfield.exe: the desktop app refused the folder grant).
+  Hooked always with `write_call<5>` chaining onto the current target (CCC SF's hook loads first,
+  alphabetically, so ours sits in front of it and calls it); the value changes only while that
+  route is on in third-person flight/far travel. Trampoline 64 bytes. Log counts each caller.
 - The pull-back works from the camera's usual distance (follows it down at once, up over ~10 s),
   not the game's: boosts and grav jumps move the camera from ~51 m to 63-89 m (and the lens to 120).
 - Hooks: TESCameraState's update (vtable slot 12, `void(void*, void*)`) of FlightCameraState,

@@ -18,6 +18,10 @@
 - Grav jumps and boosts: the game moves its camera back from about 51 m to 63-89 m for a few
   seconds; the pull-back now works from your usual distance instead of multiplying that, so your
   ship no longer shrinks to a dot during a jump.
+- F1 page: an **Experimental** page, with **Zoom through the game's set-FOV** (`[Experimental]
+  bZoomThroughSetFov`, off): the zoom put on the lens the game hands its camera each frame,
+  instead of through the ship lens setting. The log reports every 5 seconds which of the game's
+  three calls ran while you fly.
 - The cockpit lens zoom is gone (it never reached the picture either); the cockpit is left as the
   game has it. Cockpit radius is INI-only.
 

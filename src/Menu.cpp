@@ -69,6 +69,10 @@ namespace PNB::Menu
 			{ "Testing", "Transitions", "General", "fEaseSeconds", "Ease in (seconds)", Kind::kFloat, 0.0f, 3.0f, "%.2f",
 				"How long the effect takes to come in when a ship view starts (0: at once)." },
 
+			// ---- Experimental: other ways of doing things, to try ----
+			{ "Experimental", "How the zoom is done", "Experimental", "bZoomThroughSetFov", "Zoom through the game's set-FOV", Kind::kBool, 0, 1, nullptr,
+				"Off: the zoom narrows the game's third-person ship lens setting while you fly (the usual way). On: the zoom is put on the lens the game hands its camera each frame instead, at the same three places Cinematic Conversation Camera SF uses for conversations. Try it if the zoom does nothing. Whether those places run during flight isn't known yet: every 5 seconds while you fly, the log says how many times each one ran (\"Experimental zoom x4.00, the last 5 s: ...\")." },
+
 			{ "Testing", "Log", "Debug", "bLogCamera", "Log ship cameras", Kind::kBool, 0, 1, nullptr,
 				"Each ship view's camera distance and lens in PlanetsNotBalls.log (Documents\\My Games\\Starfield\\SFSE\\Logs), every 5 seconds while it lasts." },
 			{ "Testing", "Log", "Debug", "bLogSettings", "Log the game's settings at start", Kind::kBool, 0, 1, nullptr,
@@ -418,6 +422,9 @@ namespace PNB::Menu
 			};
 			note("Changes apply at once, from the next frame.");
 			note("Changes go to PlanetsNotBalls_user.ini (with Mod Organizer, in its overwrite folder). Every setting is explained in PlanetsNotBalls.ini (Data\\SFSE\\Plugins), which also has [GameIniWhileFlying]: the game's own INI settings, changed only while you fly.");
+			if (std::string_view{ a_page } == "Experimental") {
+				note("Experimental options may not work, and are for trying things out and reporting what the log says.");
+			}
 			if (std::string_view{ a_page } == "Testing") {
 				note("Zoom makes everything bigger, your ship and the universe alike. Planets vs your ship makes your ship smaller next to everything else. Zoom and Planets vs your ship at the same value: your ship at its usual size, everything else that many times bigger.");
 			}
@@ -428,6 +435,7 @@ namespace PNB::Menu
 
 		void __stdcall DrawGeneral() { DrawPage("General"); }
 		void __stdcall DrawTesting() { DrawPage("Testing"); }
+		void __stdcall DrawExperimental() { DrawPage("Experimental"); }
 	}
 
 	void Register()
@@ -440,6 +448,7 @@ namespace PNB::Menu
 		SFSEMenuFramework::SetSection("Planets, not Balls");
 		SFSEMenuFramework::AddSectionItem("General", &DrawGeneral);
 		SFSEMenuFramework::AddSectionItem("Testing", &DrawTesting);
+		SFSEMenuFramework::AddSectionItem("Experimental", &DrawExperimental);
 		REX::INFO("Settings page: added to SFSE Menu Framework ({} settings)", kCount);
 	}
 }

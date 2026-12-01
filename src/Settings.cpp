@@ -173,6 +173,8 @@ namespace PNB
 
 		gameIni = ReadSection(L"GameIniWhileFlying");
 
+		ReadInto(L"Experimental", L"bZoomThroughSetFov", zoomThroughSetFov);
+
 		ReadInto(L"Debug", L"bLogSettings", logSettings);
 		ReadInto(L"Debug", L"bLogCamera", logCamera);
 
@@ -185,6 +187,7 @@ namespace PNB
 			REX::INFO("  {}: {} - zoom x{:.2f}, planets x{:.2f} next to your ship (camera x{:.2f} as far back; your ship {:.0f}% of the game's size on screen, planets x{:.2f})",
 				ViewName(static_cast<View>(i)), v.enabled ? "on" : "off", v.zoom, v.planetScale, v.Distance(), 100.0f * v.ShipOnScreen(), v.zoom);
 		}
-		REX::INFO("  ship model scale x{:.2f}; {} game INI override(s) while flying", shipModelScale, gameIni.size());
+		REX::INFO("  ship model scale x{:.2f}; {} game INI override(s) while flying; zoom through {}", shipModelScale, gameIni.size(),
+			zoomThroughSetFov ? "the game's set-FOV (experimental)" : "the game's ship lens setting");
 	}
 }

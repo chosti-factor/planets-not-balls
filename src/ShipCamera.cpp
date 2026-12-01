@@ -471,6 +471,58 @@ namespace PNB::ShipCamera
 
 		std::uint32_t g_signVotes = 0;
 
+		// ---- the experimental lens route: the value handed to the camera's set-FOV (0.2.1) ----
+		// The player camera's set-FOV (Address Library 113443; writes PlayerCamera +0x280 and the
+		// render frustum) is called from three places (Cinematic Conversation Camera SF, 1.16.244):
+		// the camera's lens update (64682 +0xF43) and two others (113316 +0x1FD, 113488 +0x498).
+		// Cinematic Conversation Camera SF changes the value at the same three calls during
+		// conversations; this one chains onto whatever is there (that mod's hook or the game's
+		// call) and changes it only while you fly in third person with the route on. Whether any of
+		// the three runs in flight is unknown: the log counts them.
+		std::atomic<float> g_setFovZoom{ 1.0f };  // the eased zoom to put on (1: leave it)
+
+		struct SetFovCaller
+		{
+			const char*                name;
+			std::uint64_t              id;
+			std::size_t                offset;
+			std::uintptr_t             original{ 0 };
+			std::atomic<std::uint32_t> calls{ 0 };
+			std::atomic<float>         asked{ 0.0f };
+			std::atomic<float>         given{ 0.0f };
+		};
+		SetFovCaller g_setFov[3]{
+			{ "the camera's lens update", 64682, 0xF43 },
+			{ "the second caller", 113316, 0x1FD },
+			{ "the third caller", 113488, 0x498 },
+		};
+
+		float NarrowerLens(float a_degrees, float a_zoom);
+
+		template <int I>
+		void SetFovThunk(void* a_camera, float a_fov)
+		{
+			auto&       c = g_setFov[I];
+			const float zoom = g_setFovZoom.load(std::memory_order_relaxed);
+			float       fov = a_fov;
+			if (zoom > 1.001f && a_fov > 1.0f && a_fov < 179.0f) {
+				fov = NarrowerLens(a_fov, zoom);
+				c.calls.fetch_add(1, std::memory_order_relaxed);
+				c.asked.store(a_fov, std::memory_order_relaxed);
+				c.given.store(fov, std::memory_order_relaxed);
+			}
+			reinterpret_cast<void (*)(void*, float)>(c.original)(a_camera, fov);
+		}
+
+		std::uint8_t ReadByte(std::uintptr_t a_at)
+		{
+			__try {
+				return *reinterpret_cast<const std::uint8_t*>(a_at);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0;
+			}
+		}
+
 		// ---- the lens, through the game's own third-person ship lens (0.2.1) ----
 		// 0.2.0 narrowed the render camera's frustum after the flight camera's update, but the game
 		// sets it again later in the frame: the 0.2.0 clip showed no zoom at all. The game's ship
@@ -538,6 +590,25 @@ namespace PNB::ShipCamera
 				REX::INFO("Zoom off: the game's ship lens back to {:.1f} degrees", g_lens.original);
 			}
 		}
+	}
+
+	void InstallSetFovHooks()
+	{
+		const auto setFov = REL::ID(113443).address();
+		const auto hook = [&]<int I>() {
+			auto&      c = g_setFov[I];
+			const auto site = REL::ID(c.id).address() + c.offset;
+			if (ReadByte(site) != 0xE8) {
+				REX::WARN("Experimental zoom: {} isn't a call here (another game version or mod?); left alone", c.name);
+				return;
+			}
+			const auto current = site + 5 + *reinterpret_cast<const std::int32_t*>(site + 1);
+			c.original = REL::GetTrampoline().write_call<5>(site, &SetFovThunk<I>);
+			REX::INFO("Experimental zoom: hooked {} (it called {})", c.name, current == setFov ? "the game's set-FOV" : "another mod's hook, kept in the chain");
+		};
+		hook.template operator()<0>();
+		hook.template operator()<1>();
+		hook.template operator()<2>();
 	}
 
 	bool Install()
@@ -638,7 +709,25 @@ namespace PNB::ShipCamera
 		                      (activeView == static_cast<int>(View::kFlight) || activeView == static_cast<int>(View::kFarTravel));
 		const auto& lensSettings = s.For(lensView ? static_cast<View>(activeView) : View::kFlight);
 		const float zoom = 1.0f + (lensSettings.Zoom() - 1.0f) * g_lensEase.load(std::memory_order_relaxed);
-		ApplyLens(s.enabled && lensView && lensSettings.enabled && lensSettings.Zoom() > 1.001f, zoom);
+		const bool  zooming = s.enabled && lensView && lensSettings.enabled && lensSettings.Zoom() > 1.001f;
+		ApplyLens(zooming && !s.zoomThroughSetFov, zoom);
+		g_setFovZoom.store(zooming && s.zoomThroughSetFov ? zoom : 1.0f, std::memory_order_relaxed);
+
+		// The experimental route's report, every 5 seconds while it's zooming: which of the three
+		// calls ran, and the lens asked and given.
+		static auto nextReport = Clock::now();
+		if (zooming && s.zoomThroughSetFov && Clock::now() >= nextReport) {
+			nextReport = Clock::now() + 5s;
+			std::string report;
+			for (auto& c : g_setFov) {
+				const auto n = c.calls.exchange(0, std::memory_order_relaxed);
+				report += std::format("{}{}: {}", report.empty() ? "" : "; ", c.name, c.original ? std::format("{} calls", n) : std::string{ "not hooked" });
+				if (n > 0) {
+					report += std::format(" ({:.1f} -> {:.1f} degrees)", c.asked.load(std::memory_order_relaxed), c.given.load(std::memory_order_relaxed));
+				}
+			}
+			REX::INFO("Experimental zoom x{:.2f}, the last 5 s: {}", zoom, report);
+		}
 		ApplyOverrides(s.enabled && shipViewRunning && !s.gameIni.empty());
 	}
 

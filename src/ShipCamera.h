@@ -7,6 +7,10 @@ namespace PNB::ShipCamera
 	// Installs the camera hooks. False if none could be installed.
 	bool Install();
 
+	// The experimental zoom route: hooks the three calls that hand the lens to the camera's set-FOV
+	// (they only change the value while that route is on and you fly in third person).
+	void InstallSetFovHooks();
+
 	// Every frame, on the main thread: puts the camera back when a ship view has ended, scales
 	// the ship's model, and applies the game INI overrides while flying.
 	void MainThreadFrame();

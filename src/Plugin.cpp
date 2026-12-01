@@ -29,7 +29,7 @@ namespace
 SFSE_PLUGIN_PRELOAD(const SFSE::PreLoadInterface* a_sfse)
 {
 	KeepPreviousLog();
-	SFSE::Init(a_sfse);
+	SFSE::Init(a_sfse, { .trampoline = true, .trampolineSize = 64 });  // the experimental zoom's three call hooks
 	return true;
 }
 
@@ -58,6 +58,7 @@ SFSE_PLUGIN_LOAD(const SFSE::LoadInterface* a_sfse)
 		return true;
 	}
 	g_hooksSafe = true;
+	PNB::ShipCamera::InstallSetFovHooks();
 
 	if (const auto* messaging = SFSE::GetMessagingInterface()) {
 		messaging->RegisterListener([](SFSE::MessagingInterface::Message* a_msg) {

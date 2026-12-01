@@ -34,6 +34,12 @@ Last updated: 0.2.1 (2026-11-30).
       the mod off. Log: `Zoom: the game's ship lens 90.0 degrees, narrowed to 53.1 at x2.00`, and the
       `View: flight` lines' "lens on screen" near 53 degrees (it was 90 in 0.2.0). If it stays 90,
       the game reads its ship lens setting only at some other moment: next, the game's set-FOV call.
+- [ ] F1 > Experimental > Zoom through the game's set-FOV, on: does the zoom work that way? Log
+      at start: `Experimental zoom: hooked ...` three times (with Cinematic Conversation Camera SF
+      installed: "another mod's hook, kept in the chain"); while flying, every 5 s:
+      `Experimental zoom x4.00, the last 5 s: the camera's lens update: N calls (90.0 -> 28.1
+      degrees); ...`. 0 calls on all three: the flight lens comes from somewhere else.
+      Also check conversations still get Cinematic Conversation Camera SF's lens.
 - [ ] Defaults (zoom x4, planets x4): your ship its usual size, planets and stations four times as
       big. Is that the look? (A style call, the defaults can change.)
 - [ ] Leaving the pilot's seat: the game's ship lens back to 90 (Settings > Display shows 90). Log:
