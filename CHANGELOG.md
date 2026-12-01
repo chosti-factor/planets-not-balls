@@ -12,6 +12,11 @@
   live, in the look of the game's notifications (the first goes out as a notification to learn that
   look); off: a notification each time something changes. The log has each change as "On screen: ...".
 
+- **Cruise mode camera** (`[Cruise]`, F1 > Testing > Cruise mode, off by default): while the game's
+  cruise mode is on, flight eases over to its own zoom and planets vs your ship, and back when it
+  ends (combat still uses the combat camera). The log says "Cruise mode on" and "Cruise mode: easing
+  to zoom ...", and the on-screen status says "flight in cruise mode".
+
 ### Fixed
 - After a grav jump (Seamless Grav Jumps) your ship could stay tiny: the game's camera sat about
   three times further back than usual for a while, and the mod's pull-back followed it. The mod now

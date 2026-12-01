@@ -170,6 +170,9 @@ namespace PNB
 		ReadInto(L"Combat", L"bEnabled", combat.enabled);
 		ReadInto(L"Combat", L"fZoom", combat.zoom, 1.0f, 8.0f);
 		ReadInto(L"Combat", L"fPlanetScale", combat.planetScale, 1.0f, 20.0f);
+		ReadInto(L"Cruise", L"bEnabled", cruise.enabled);
+		ReadInto(L"Cruise", L"fZoom", cruise.zoom, 1.0f, 8.0f);
+		ReadInto(L"Cruise", L"fPlanetScale", cruise.planetScale, 1.0f, 20.0f);
 
 		ReadInto(L"Cockpit", L"fCockpitRadius", cockpitRadius, 0.5f, 20.0f);
 
@@ -221,6 +224,7 @@ namespace PNB
 		REX::INFO("  sensitivity follows the zoom {:.0f}% ({} setting(s))", sensitivityFollowsZoom * 100.0f, sensitivitySettings.size());
 		REX::INFO("  turning follows the zoom outside combat {:.0f}% ({} setting(s))", turningFollowsZoom * 100.0f, turningSettings.size());
 		REX::INFO("  in combat: {} - zoom x{:.2f}, planets x{:.2f}", combat.enabled ? "its own camera" : "the flight camera", combat.zoom, combat.planetScale);
+		REX::INFO("  in cruise mode: {} - zoom x{:.2f}, planets x{:.2f}", cruise.enabled ? "its own camera" : "the flight camera", cruise.zoom, cruise.planetScale);
 		REX::INFO("  ship model scale x{:.2f}; {} game INI override(s) while flying; zoom through {}", shipModelScale, gameIni.size(),
 			zoomThroughSetFov ? "the game's set-FOV (experimental)" : "the game's ship lens setting");
 	}

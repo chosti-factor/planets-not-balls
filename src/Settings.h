@@ -48,6 +48,9 @@ namespace PNB
 		// own framing by default: combat, and the perks that tune it, are left as the game has them).
 		// enabled: off keeps the flight numbers in combat too.
 		ViewSettings combat{ true, 1.0f, 1.0f };
+		// Cruise mode (0.2.5): flight eases over to these while the game's cruise mode is on (combat
+		// still wins). Off by default: cruise uses the flight camera.
+		ViewSettings cruise{ false, 4.0f, 4.0f };
 
 		float cockpitRadius{ 3.0f };  // the camera within this many metres of you: you're in the cockpit
 

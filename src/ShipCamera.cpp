@@ -176,6 +176,31 @@ namespace PNB::ShipCamera
 		std::atomic<float> g_zoomNow{ 1.0f };          // the eased zoom the hook is at, for the main thread's lens
 		std::atomic<float> g_distanceNow{ 1.0f };      // the eased planets-vs-ship scale, for the on-screen message
 		std::atomic_bool   g_inCombat{ false };        // you're in combat (main thread, the game's own check)
+		std::atomic_bool   g_inCruise{ false };        // the game's cruise mode is on (main thread)
+
+		// Cruise mode (0.2.5): Papyrus Game.IsCruiseModeActive() (ID 1016812) is
+		// "movzx eax, byte [rip+x]; ret": the flag is read from that byte. Checked before use.
+		const std::uint8_t* g_cruiseFlag = nullptr;
+		bool                g_cruiseChecked = false;
+
+		const std::uint8_t* CruiseFlag()
+		{
+			if (g_cruiseChecked) {
+				return g_cruiseFlag;
+			}
+			g_cruiseChecked = true;
+			const auto  at = REL::ID(1016812).address();
+			const auto* code = reinterpret_cast<const std::uint8_t*>(at);
+			if (code[0] == 0x0F && code[1] == 0xB6 && code[2] == 0x05 && code[7] == 0xC3) {
+				std::int32_t rel = 0;
+				std::memcpy(&rel, code + 3, 4);
+				g_cruiseFlag = reinterpret_cast<const std::uint8_t*>(at + 7 + rel);
+				REX::INFO("Cruise mode: found the game's flag");
+			} else {
+				REX::WARN("Cruise mode: Game.IsCruiseModeActive isn't the expected code (another game version?); cruise settings off");
+			}
+			return g_cruiseFlag;
+		}
 
 		// ---- the picture we've taken over ----
 
@@ -188,6 +213,7 @@ namespace PNB::ShipCamera
 			float           distance{ 1.0f };  // the pull-back and the zoom now, easing towards the settings
 			float           zoom{ 1.0f };
 			bool            combat{ false };
+			bool            cruise{ false };
 			Clock::time_point last{};
 			int             view{ -1 };
 			bool            cockpit{ false };
@@ -309,13 +335,17 @@ namespace PNB::ShipCamera
 			g_own.cockpit = cockpit;
 			g_activeView.store(view, std::memory_order_relaxed);
 
-			// The numbers to be at: the view's, or the combat camera's in combat (flight and far travel).
+			// The numbers to be at: the view's, the combat camera's in combat (flight and far
+			// travel), or cruise mode's in cruise (flight; 0.2.5).
 			const bool combat = s.combat.enabled && g_inCombat.load(std::memory_order_relaxed) && a_view != View::kAction;
-			const auto& target = combat ? s.combat : vs;
-			if (combat != g_own.combat) {
+			const bool cruise = !combat && s.cruise.enabled && g_inCruise.load(std::memory_order_relaxed) && a_view == View::kFlight;
+			const auto& target = combat ? s.combat : cruise ? s.cruise : vs;
+			if (combat != g_own.combat || cruise != g_own.cruise) {
+				const bool wasCombat = g_own.combat;
 				g_own.combat = combat;
+				g_own.cruise = cruise;
 				if (s.logCamera) {
-					REX::INFO("{}: easing to zoom x{:.2f}, planets x{:.2f}", combat ? "Combat" : "Out of combat", target.Zoom(), target.Distance());
+					REX::INFO("{}: easing to zoom x{:.2f}, planets x{:.2f}", combat ? "Combat" : cruise ? "Cruise mode" : wasCombat ? "Out of combat" : "Out of cruise mode", target.Zoom(), target.Distance());
 				}
 			}
 
@@ -681,7 +711,7 @@ namespace PNB::ShipCamera
 			return text;
 		}
 
-		void UpdateMessage(bool a_show, bool a_stay, bool a_lensView, int a_view, bool a_combat, float a_targetZoom)
+		void UpdateMessage(bool a_show, bool a_stay, bool a_lensView, int a_view, bool a_combat, bool a_cruise, float a_targetZoom)
 		{
 			static std::string       shown;
 			static Clock::time_point settledSince{};
@@ -696,11 +726,12 @@ namespace PNB::ShipCamera
 			const float planets = g_distanceNow.load(std::memory_order_relaxed);
 			const auto  now = Clock::now();
 			const char* view = a_view == static_cast<int>(View::kFarTravel) ? "far travel" : "flight";
+			const char* mode = a_combat ? " in combat" : a_cruise ? " in cruise mode" : "";
 			std::string text;
 			if (zoom < 1.01f && planets < 1.01f) {
-				text = std::format("Planets, not Balls: {}{} - the game's camera", view, a_combat ? " in combat" : "");
+				text = std::format("Planets, not Balls: {}{} - the game's camera", view, mode);
 			} else {
-				text = std::format("Planets, not Balls: {}{} - zoom x{:.1f}, planets x{:.1f}", view, a_combat ? " in combat" : "", zoom, planets);
+				text = std::format("Planets, not Balls: {}{} - zoom x{:.1f}, planets x{:.1f}", view, mode, zoom, planets);
 			}
 			// 0.2.5: each setting's value in use and [the game's own].
 			const std::string turning = std::format("Turning: {}", FollowText(g_turning));
@@ -931,6 +962,11 @@ namespace PNB::ShipCamera
 			if (combat != g_inCombat.exchange(combat, std::memory_order_relaxed)) {
 				REX::INFO("You're {} combat", combat ? "in" : "out of");
 			}
+			const auto* flag = CruiseFlag();
+			const bool  cruise = flag && *flag != 0;
+			if (cruise != g_inCruise.exchange(cruise, std::memory_order_relaxed)) {
+				REX::INFO("Cruise mode {}", cruise ? "on" : "off");
+			}
 		}
 
 		// A ship view that ended: the camera goes back to the game before the next view draws.
@@ -962,11 +998,12 @@ namespace PNB::ShipCamera
 
 		{
 			const bool combat = g_inCombat.load(std::memory_order_relaxed) && s.combat.enabled;
+			const bool cruise = !combat && g_inCruise.load(std::memory_order_relaxed) && s.cruise.enabled && activeView == static_cast<int>(View::kFlight);
 			const auto& vs = s.views[std::clamp(activeView, 0, 2)];
-			const float targetZoom = !s.enabled || !vs.enabled ? 1.0f : combat ? s.combat.Zoom() : vs.Zoom();
+			const float targetZoom = !s.enabled || !vs.enabled ? 1.0f : combat ? s.combat.Zoom() : cruise ? s.cruise.Zoom() : vs.Zoom();
 			// Only while you fly: third-person flight (not the cockpit, far travel, cinematics or menus).
 			const bool flying = lensView && activeView == static_cast<int>(View::kFlight);
-			UpdateMessage(s.showMessages && !menu, s.messagesStay, flying, activeView, combat, targetZoom);
+			UpdateMessage(s.showMessages && !menu, s.messagesStay, flying, activeView, combat, g_inCruise.load(std::memory_order_relaxed), targetZoom);
 			static auto lastHud = Clock::now();
 			const auto  nowHud = Clock::now();
 			Hud::Update(std::clamp(std::chrono::duration<float>(nowHud - lastHud).count(), 0.0f, 0.1f));

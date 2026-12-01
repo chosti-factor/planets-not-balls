@@ -51,6 +51,11 @@ Last updated: 0.2.2 (2026-11-30).
    three lines stay in the top-right corner (Keep them on screen), updating as the zoom eases. Gone in
    the cockpit, menus, on foot. Log: "HUD: the game's notification is ...", "HUD: the status on
    screen takes the notifications' look: font ...", "On screen: ..." per change.
+1b. Cruise mode (F1 > Testing > Cruise mode, turn it on, set a different zoom): entering cruise mode
+   the camera eases to it, and back after. Log: "Cruise mode: found the game's flag" at the first
+   flight, "Cruise mode on", "Cruise mode: easing to zoom x..", "Cruise mode off". Status line:
+   "flight in cruise mode - zoom ...". If cruise turns out to use another camera (far travel), the log
+   shows "View: far travel" instead.
 2. Grav jump with Seamless Grav Jumps: right after the jump the ship may look small for a while (the
    game's camera sits ~148 m back instead of ~51 m, clip 2026-12-01 01-34-02), but no smaller than
    the game's own view makes it; the log's "usually" distance stays near 51 m.

@@ -134,3 +134,10 @@ Last updated: 0.2.2 (2026-11-30).
 ## To test
 
 See docs/TODO.md.
+
+## Cruise mode (0.2.5)
+
+Detected through Papyrus `Game.IsCruiseModeActive()`, native at ID 1016812, which is
+`movzx eax, byte [rip+x]; ret` (1.16.244): the plugin checks those bytes and reads the byte.
+Cruise mode seemed to stay in the flight camera (no far travel view in the 0.2.4 logs). Other
+leads: UI data `bIsShipInCruiseMode`, events Reticle_OnCruiseActivate / ShipHud_OnEndCruiseMode.

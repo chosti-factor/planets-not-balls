@@ -63,6 +63,13 @@ namespace PNB::Menu
 			{ "Testing", "In combat", "Combat", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
 				"Planets vs your ship in combat (x1.0: the game's camera distance).", "Combat", "bEnabled" },
 
+			{ "Testing", "Cruise mode", "Cruise", "bEnabled", "Own camera in cruise mode", Kind::kBool, 0, 1, nullptr,
+				"While the game's cruise mode is on, flight eases over to the zoom and planets below, and back when it ends. Combat still uses the combat camera. Off: cruise mode uses the flight camera." },
+			{ "Testing", "Cruise mode", "Cruise", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"The zoom in cruise mode.", "Cruise", "bEnabled" },
+			{ "Testing", "Cruise mode", "Cruise", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship in cruise mode.", "Cruise", "bEnabled" },
+
 			{ "Testing", "Grav jumps and far travel", "FarTravel", "bEnabled", "Far travel camera", Kind::kBool, 0, 1, nullptr,
 				"The grav jump and far travel camera. With Seamless Grav Jumps, grav jumps stay in the flight camera and use its settings instead." },
 			{ "Testing", "Grav jumps and far travel", "FarTravel", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
