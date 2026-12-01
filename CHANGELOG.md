@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.5 - 2026-12-01 (test build)
+
+### Added
+- **On-screen messages** (`[Debug] bShowMessages`, F1 > Testing > Log, on in test builds): a game
+  notification whenever what the mod does changes, once the zoom has settled, e.g. "Planets, not
+  Balls: flight - zoom x4.0, planets x4.0 | turning x0.25 | sensitivity x0.25". In combat it says
+  "flight in combat - the game's camera". The log has each one as "On screen: ...".
+
+### Fixed
+- After a grav jump (Seamless Grav Jumps) your ship could stay tiny: the game's camera sat about
+  three times further back than usual for a while, and the mod's pull-back followed it. The mod now
+  keeps to your usual camera distance and only follows a lasting change over a minute and a half.
+- A landing cinematic's close camera no longer lowers the distance the mod pulls back from.
+
 ## 0.2.4 - 2026-12-01 (test build)
 
 ### Added

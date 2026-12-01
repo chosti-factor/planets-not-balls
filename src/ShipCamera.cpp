@@ -172,6 +172,7 @@ namespace PNB::ShipCamera
 		// 63-89 m from about 51) aren't multiplied by the pull-back.
 		std::atomic<float> g_normalDistance{ 0.0f };
 		std::atomic<float> g_zoomNow{ 1.0f };          // the eased zoom the hook is at, for the main thread's lens
+		std::atomic<float> g_distanceNow{ 1.0f };      // the eased planets-vs-ship scale, for the on-screen message
 		std::atomic_bool   g_inCombat{ false };        // you're in combat (main thread, the game's own check)
 
 		// ---- the picture we've taken over ----
@@ -228,6 +229,7 @@ namespace PNB::ShipCamera
 			g_own.distance = 1.0f;
 			g_own.zoom = 1.0f;
 			g_zoomNow.store(1.0f, std::memory_order_relaxed);
+			g_distanceNow.store(1.0f, std::memory_order_relaxed);
 			g_own.view = -1;
 			g_activeView.store(-1, std::memory_order_relaxed);
 			if (Settings::Get().logCamera) {
@@ -324,6 +326,7 @@ namespace PNB::ShipCamera
 			g_own.distance += (target.Distance() - g_own.distance) * k;
 			g_own.zoom += (target.Zoom() - g_own.zoom) * k;
 			g_zoomNow.store(g_own.zoom, std::memory_order_relaxed);
+			g_distanceNow.store(g_own.distance, std::memory_order_relaxed);
 
 			// The picture the game would draw, then moved back along the way it looks, by the pull-back
 			// times your usual distance from the ship (not the game's longer one during a jump).
@@ -629,6 +632,58 @@ namespace PNB::ShipCamera
 			}
 		}
 
+		// ---- on-screen messages (0.2.5, bShowMessages): what the mod is doing ----
+		// The game's own notification, once the zoom has settled after a change of view, combat or
+		// settings, and only when it says something new.
+		void ShowMessage(const std::string& a_text)
+		{
+			if (auto* source = RE::ShowHUDMessageEvent::GetEventSource()) {
+				RE::ShowHUDMessageEvent event{ RE::BSFixedString{ a_text.c_str() }, RE::BSFixedString{ "" }, false, false };
+				source->Notify(event);
+			}
+		}
+
+		void UpdateMessage(bool a_show, bool a_lensView, int a_view, bool a_combat, float a_targetZoom)
+		{
+			static std::string       shown;
+			static Clock::time_point settledSince{};
+			static bool              settling = false;
+			static Clock::time_point lastShown{};
+			if (!a_show || !a_lensView) {
+				settling = false;
+				return;
+			}
+			const float zoom = g_zoomNow.load(std::memory_order_relaxed);
+			const float planets = g_distanceNow.load(std::memory_order_relaxed);
+			const auto  now = Clock::now();
+			if (std::abs(zoom - a_targetZoom) > 0.02f * a_targetZoom) {
+				settling = false;
+				return;
+			}
+			if (!settling) {
+				settling = true;
+				settledSince = now;
+			}
+			if (now - settledSince < 500ms || now - lastShown < 3s) {
+				return;
+			}
+			const char* view = a_view == static_cast<int>(View::kFarTravel) ? "far travel" : "flight";
+			std::string text;
+			if (zoom < 1.01f && planets < 1.01f) {
+				text = std::format("Planets, not Balls: {}{} - the game's camera", view, a_combat ? " in combat" : "");
+			} else {
+				text = std::format("Planets, not Balls: {}{} - zoom x{:.1f}, planets x{:.1f}", view, a_combat ? " in combat" : "", zoom, planets);
+			}
+			text += g_turning.active ? std::format(" | turning x{:.2f}", g_turning.factor) : std::string{ " | turning: the game's" };
+			text += g_sensitivity.active ? std::format(" | sensitivity x{:.2f}", g_sensitivity.factor) : std::string{ " | sensitivity: the game's" };
+			if (text != shown) {
+				shown = text;
+				lastShown = now;
+				ShowMessage(text);
+				REX::INFO("On screen: {}", text);
+			}
+		}
+
 		bool SettingsMenuOpen()
 		{
 			auto* ui = RE::UI::GetSingleton();
@@ -791,10 +846,13 @@ namespace PNB::ShipCamera
 				// flight only (0.2.1: in the cockpit the ship's origin is behind you, which flipped it,
 				// and back in third person the picture was pushed forward until it flipped back).
 				const bool thirdPersonFlight = !cockpit && g_activeView.load(std::memory_order_relaxed) == static_cast<int>(View::kFlight);
-				// Your usual distance: down at once, up over about 10 seconds.
-				if (!cockpit && std::isfinite(distance) && distance > 5.0f && distance < 1000.0f) {
+				// Your usual distance: down at once, up over about a minute and a half (0.2.5: was
+				// 10 s; after a Seamless Grav Jumps jump the game's camera stayed at 148 m for 10 s
+				// and more, and the usual distance had followed it to 142 m: a tiny ship). Third-person
+				// flight only (0.2.5: a landing cinematic's camera at 11 m had pulled it down to 11 m).
+				if (thirdPersonFlight && std::isfinite(distance) && distance > 5.0f && distance < 1000.0f) {
 					const float usual = g_normalDistance.load(std::memory_order_relaxed);
-					g_normalDistance.store(usual <= 0.0f || distance < usual ? distance : usual + (distance - usual) * 0.002f, std::memory_order_relaxed);
+					g_normalDistance.store(usual <= 0.0f || distance < usual ? distance : usual + (distance - usual) * 0.0002f, std::memory_order_relaxed);
 				}
 				if (thirdPersonFlight && distance > 10.0f && distance < 1000.0f) {
 					const float d = Dot(Forward(root->world.rotate), toShip) / distance;
@@ -848,6 +906,13 @@ namespace PNB::ShipCamera
 		ApplyFollow(g_sensitivity, zooming && !menu, zoom, s.sensitivityFollowsZoom, s.sensitivitySettings);
 		// Turning: never in combat (combat turning and its perks stay the game's).
 		ApplyFollow(g_turning, zooming && !menu && !g_inCombat.load(std::memory_order_relaxed), zoom, s.turningFollowsZoom, s.turningSettings);
+
+		{
+			const bool combat = g_inCombat.load(std::memory_order_relaxed) && s.combat.enabled;
+			const auto& vs = s.views[std::clamp(activeView, 0, 2)];
+			const float targetZoom = !s.enabled || !vs.enabled ? 1.0f : combat ? s.combat.Zoom() : vs.Zoom();
+			UpdateMessage(s.showMessages && !menu, lensView, activeView, combat, targetZoom);
+		}
 
 		// The experimental route's report, every 5 seconds while it's zooming: which of the three
 		// calls ran, and the lens asked and given.

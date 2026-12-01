@@ -71,6 +71,7 @@ namespace PNB
 
 		bool logSettings{ true };
 		bool logCamera{ true };
+		bool showMessages{ true };  // 0.2.5: on-screen messages (zoom, turning, sensitivity)
 
 		static Settings& Get();
 		void             Load();

@@ -43,6 +43,18 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.5
+
+1. On-screen messages: entering third-person flight, after the zoom settles: "Planets, not Balls:
+   flight - zoom x4.0, planets x4.0 | turning x0.25 | sensitivity x0.25". Combat: "flight in combat -
+   the game's camera | turning: the game's | ...". Changing a slider in F1: a new message. Log: "On screen: ...".
+2. Grav jump with Seamless Grav Jumps: right after the jump the ship may look small for a while (the
+   game's camera sits ~148 m back instead of ~51 m, clip 2026-12-01 01-34-02), but no smaller than
+   the game's own view makes it; the log's "usually" distance stays near 51 m.
+3. Turning in 0.2.4 (the user didn't say yet how it felt): x0.25 at x4 outside combat.
+4. Still open: is the far-from-ship camera after a grav jump the game's/SGJ's own behaviour? Check
+   once with F1 > General off.
+
 ## Test 0.2.4
 
 Sensitivity in 0.2.3: the log shows your mouse value cut to a quarter (0.0195 to 0.0048 at x4) and
