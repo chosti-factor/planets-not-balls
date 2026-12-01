@@ -167,6 +167,11 @@ namespace PNB::ShipCamera
 		std::atomic_bool   g_inCockpit{ false };       // the camera is at you: first person
 		std::atomic<float> g_forwardSign{ 1.0f };      // +1: the camera root's row 1 points the way it looks
 		std::atomic<float> g_shipRadius{ 0.0f };
+		// The camera's usual distance from your ship (0.2.1): follows it down at once and up only
+		// slowly, so the few seconds of a boost or a grav jump (the game moves the camera back to
+		// 63-89 m from about 51) aren't multiplied by the pull-back.
+		std::atomic<float> g_normalDistance{ 0.0f };
+		std::atomic<float> g_lensEase{ 0.0f };         // the hook's eased amount (0-1), for the main thread's lens
 
 		// ---- the picture we've taken over ----
 
@@ -176,9 +181,6 @@ namespace PNB::ShipCamera
 			RE::NiAVObject* cam{ nullptr };
 			RE::NiTransform l0{};             // the render camera's own local transform, put back after
 			bool            owned{ false };
-			RE::NiFrustum   baseFrustum{};    // the game's lens
-			RE::NiFrustum   written{};        // the lens we last wrote
-			bool            frustumOwned{ false };
 			float           amount{ 0.0f };   // the effect, eased in from 0 to 1
 			Clock::time_point last{};
 			int             view{ -1 };
@@ -190,11 +192,6 @@ namespace PNB::ShipCamera
 		std::atomic<std::int64_t> g_lastFrame{ 0 };  // when a ship view last ran (steady clock ticks)
 		std::atomic_int           g_activeView{ -1 };
 		bool                      g_loggedSearch = false;
-
-		bool SameFrustum(const RE::NiFrustum& a, const RE::NiFrustum& b)
-		{
-			return a.left == b.left && a.right == b.right && a.top == b.top && a.bottom == b.bottom;
-		}
 
 		RE::NiTransform Compose(const RE::NiTransform& a_parentWorld, const RE::NiTransform& a_local)
 		{
@@ -224,18 +221,9 @@ namespace PNB::ShipCamera
 			if (g_own.root && cam->parent == g_own.root) {
 				cam->world = Compose(g_own.root->world, g_own.l0);
 			}
-			if (g_own.frustumOwned) {
-				auto& f = static_cast<RE::NiCamera*>(cam)->viewFrustum;
-				if (SameFrustum(f, g_own.written)) {
-					f.left = g_own.baseFrustum.left;
-					f.right = g_own.baseFrustum.right;
-					f.top = g_own.baseFrustum.top;
-					f.bottom = g_own.baseFrustum.bottom;
-				}
-			}
 			g_own.owned = false;
-			g_own.frustumOwned = false;
 			g_own.amount = 0.0f;
+			g_lensEase.store(0.0f, std::memory_order_relaxed);
 			g_own.view = -1;
 			g_activeView.store(-1, std::memory_order_relaxed);
 			if (Settings::Get().logCamera) {
@@ -279,19 +267,19 @@ namespace PNB::ShipCamera
 			const int  view = static_cast<int>(a_view);
 			auto&      frustum = static_cast<RE::NiCamera*>(cam)->viewFrustum;
 
-			// What the game's own camera looks like, for the log (to copy the cinematics' numbers).
+			// What the camera looks like, for the log (the lens is the one on screen: the game's, or
+			// ours through the game's ship lens setting).
 			if (s.logCamera && (view != g_own.view || cockpit != g_own.cockpit || now - g_own.lastLog > 5s)) {
-				const auto& base = g_own.frustumOwned && SameFrustum(frustum, g_own.written) ? g_own.baseFrustum : frustum;
-				REX::INFO("View: {}{} - the game's camera {:.1f} m from your ship's centre (ship radius {:.1f} m), lens {:.1f} degrees (frustum {:.4f} x {:.4f})",
-					ViewName(a_view), cockpit ? " (cockpit)" : "", g_shipDistance.load(std::memory_order_relaxed), g_shipRadius.load(std::memory_order_relaxed),
-					LensDegrees(base), base.right, base.top);
+				REX::INFO("View: {}{} - the game's camera {:.1f} m from your ship (usually {:.1f} m), lens on screen {:.1f} degrees (frustum {:.4f} x {:.4f})",
+					ViewName(a_view), cockpit ? " (cockpit)" : "", g_shipDistance.load(std::memory_order_relaxed), g_normalDistance.load(std::memory_order_relaxed),
+					LensDegrees(frustum), frustum.right, frustum.top);
 				g_own.lastLog = now;
 			}
 
-			const bool wanted = s.enabled && vs.enabled && (!cockpit || s.cockpitZoomEnabled);
+			const bool wanted = s.enabled && vs.enabled && !cockpit;
 			if (!wanted) {
 				if (g_own.owned) {
-					RestoreLocked(cockpit ? "cockpit" : "view off in the INI");
+					RestoreLocked(cockpit ? "cockpit" : "view off");
 				}
 				g_own.view = view;
 				g_own.cockpit = cockpit;
@@ -302,7 +290,6 @@ namespace PNB::ShipCamera
 			if (!g_own.owned) {
 				g_own.l0 = cam->local;
 				g_own.owned = true;
-				g_own.frustumOwned = false;
 				g_own.amount = 0.0f;
 				g_own.last = now;
 				if (s.logCamera) {
@@ -320,18 +307,21 @@ namespace PNB::ShipCamera
 			g_own.last = now;
 			g_own.amount = s.easeSeconds > 0.0f ? std::min(1.0f, g_own.amount + dt / s.easeSeconds) : 1.0f;
 			const float t = g_own.amount * g_own.amount * (3.0f - 2.0f * g_own.amount);  // smoothstep
+			g_lensEase.store(t, std::memory_order_relaxed);
 
-			const float distanceMult = cockpit ? 1.0f : 1.0f + (vs.Distance() - 1.0f) * t;
-			const float zoom = 1.0f + ((cockpit ? s.cockpitZoom : vs.Zoom()) - 1.0f) * t;
-
-			// The picture the game would draw, then moved back along the way it looks.
-			const auto pw = RootWorld(root);
-			const auto base = Compose(pw, g_own.l0);
-			auto       forward = Mul(Forward(pw.rotate), g_forwardSign.load(std::memory_order_relaxed));
-			const float shipDistance = g_shipDistance.load(std::memory_order_relaxed);
+			// The picture the game would draw, then moved back along the way it looks, by the pull-back
+			// times your usual distance from the ship (not the game's longer one during a jump).
+			const float distanceMult = 1.0f + (vs.Distance() - 1.0f) * t;
+			const auto  pw = RootWorld(root);
+			const auto  base = Compose(pw, g_own.l0);
+			const auto  forward = Mul(Forward(pw.rotate), g_forwardSign.load(std::memory_order_relaxed));
+			float       usual = g_normalDistance.load(std::memory_order_relaxed);
+			if (!(usual > 0.0f)) {
+				usual = g_shipDistance.load(std::memory_order_relaxed);
+			}
 			RE::NiPoint3 position = base.translate;
-			if (shipDistance > 0.0f && distanceMult != 1.0f && Finite(forward) && Length(forward) > 0.5f) {
-				position = Sub(base.translate, Mul(forward, (distanceMult - 1.0f) * shipDistance));
+			if (usual > 0.0f && distanceMult != 1.0f && Finite(forward) && Length(forward) > 0.5f) {
+				position = Sub(base.translate, Mul(forward, (distanceMult - 1.0f) * usual));
 			}
 			if (!Finite(position)) {
 				return;
@@ -341,21 +331,6 @@ namespace PNB::ShipCamera
 			cam->world.translate = position;
 			cam->local.rotate = g_own.l0.rotate;
 			cam->local.translate = Mul(pw.rotate * Sub(position, pw.translate), invScale);
-
-			// The lens: the game's, narrowed. If the game wrote a new lens since our last frame,
-			// that's its new one.
-			if (frustum.right > 0.0f && frustum.top > 0.0f && !frustum.ortho) {
-				if (!g_own.frustumOwned || !SameFrustum(frustum, g_own.written)) {
-					g_own.baseFrustum = frustum;
-				}
-				const float z = std::max(zoom, 0.05f);
-				frustum.left = g_own.baseFrustum.left / z;
-				frustum.right = g_own.baseFrustum.right / z;
-				frustum.top = g_own.baseFrustum.top / z;
-				frustum.bottom = g_own.baseFrustum.bottom / z;
-				g_own.written = frustum;
-				g_own.frustumOwned = true;
-			}
 		}
 
 		template <View V>
@@ -495,6 +470,74 @@ namespace PNB::ShipCamera
 		}
 
 		std::uint32_t g_signVotes = 0;
+
+		// ---- the lens, through the game's own third-person ship lens (0.2.1) ----
+		// 0.2.0 narrowed the render camera's frustum after the flight camera's update, but the game
+		// sets it again later in the frame: the 0.2.0 clip showed no zoom at all. The game's ship
+		// lens is a Prefs setting (fTPShipFOV:Camera, 90 by default, 70-110 on the settings page);
+		// while you fly in third person it's set to the narrower lens, its INI floor
+		// (fTPShipFOVMin:Display) lowered to allow it, and both are put back as you leave.
+		struct Lens
+		{
+			RE::Setting* fov{ nullptr };
+			RE::Setting* floor{ nullptr };
+			bool         active{ false };
+			float        original{ 90.0f };
+			float        originalFloor{ 70.0f };
+			float        written{ 0.0f };
+			bool         missingLogged{ false };
+		};
+		Lens g_lens;
+
+		float NarrowerLens(float a_degrees, float a_zoom)
+		{
+			constexpr float kDeg = std::numbers::pi_v<float> / 180.0f;
+			return 2.0f * std::atan(std::tan(a_degrees * 0.5f * kDeg) / std::max(a_zoom, 0.01f)) / kDeg;
+		}
+
+		void ApplyLens(bool a_active, float a_zoom)
+		{
+			if (!g_lens.fov) {
+				if (auto* prefs = RE::INIPrefSettingCollection::GetSingleton()) {
+					g_lens.fov = prefs->GetSetting("fTPShipFOV:Camera");
+				}
+				if (auto* ini = RE::INISettingCollection::GetSingleton()) {
+					g_lens.floor = ini->GetSetting("fTPShipFOVMin:Display");
+				}
+				if (!g_lens.fov) {
+					if (!g_lens.missingLogged && a_active) {
+						g_lens.missingLogged = true;
+						REX::WARN("The game's ship lens setting (fTPShipFOV:Camera) wasn't found: no zoom");
+					}
+					return;
+				}
+			}
+			if (a_active && !g_lens.active) {
+				g_lens.active = true;
+				g_lens.original = g_lens.fov->GetValue<float>(90.0f);
+				g_lens.originalFloor = g_lens.floor ? g_lens.floor->GetValue<float>(70.0f) : 70.0f;
+				if (g_lens.floor) {
+					g_lens.floor->SetValue<float>(1.0f);
+				}
+				g_lens.written = 0.0f;
+				REX::INFO("Zoom: the game's ship lens {:.1f} degrees, narrowed to {:.1f} at x{:.2f} (eased in)", g_lens.original,
+					NarrowerLens(g_lens.original, a_zoom), a_zoom);
+			}
+			if (g_lens.active && a_active) {
+				const float lens = NarrowerLens(g_lens.original, a_zoom);
+				if (std::abs(lens - g_lens.written) > 0.05f) {
+					g_lens.fov->SetValue<float>(lens);
+					g_lens.written = lens;
+				}
+			} else if (g_lens.active && !a_active) {
+				g_lens.fov->SetValue<float>(g_lens.original);
+				if (g_lens.floor) {
+					g_lens.floor->SetValue<float>(g_lens.originalFloor);
+				}
+				g_lens.active = false;
+				REX::INFO("Zoom off: the game's ship lens back to {:.1f} degrees", g_lens.original);
+			}
+		}
 	}
 
 	bool Install()
@@ -556,6 +599,11 @@ namespace PNB::ShipCamera
 				// flight only (0.2.1: in the cockpit the ship's origin is behind you, which flipped it,
 				// and back in third person the picture was pushed forward until it flipped back).
 				const bool thirdPersonFlight = !cockpit && g_activeView.load(std::memory_order_relaxed) == static_cast<int>(View::kFlight);
+				// Your usual distance: down at once, up over about 10 seconds.
+				if (!cockpit && std::isfinite(distance) && distance > 5.0f && distance < 1000.0f) {
+					const float usual = g_normalDistance.load(std::memory_order_relaxed);
+					g_normalDistance.store(usual <= 0.0f || distance < usual ? distance : usual + (distance - usual) * 0.002f, std::memory_order_relaxed);
+				}
 				if (thirdPersonFlight && distance > 10.0f && distance < 1000.0f) {
 					const float d = Dot(Forward(root->world.rotate), toShip) / distance;
 					const float sign = g_forwardSign.load(std::memory_order_relaxed);
@@ -583,6 +631,14 @@ namespace PNB::ShipCamera
 		const bool flyingThirdPerson = shipViewRunning && g_activeView.load(std::memory_order_relaxed) == static_cast<int>(View::kFlight) &&
 		                               !g_inCockpit.load(std::memory_order_relaxed);
 		ScaleShip(shipRoot, s.enabled && flyingThirdPerson && std::abs(s.shipModelScale - 1.0f) > 0.001f, s.shipModelScale);
+
+		// The zoom, in third-person flight and far travel.
+		const int  activeView = g_activeView.load(std::memory_order_relaxed);
+		const bool lensView = shipViewRunning && !g_inCockpit.load(std::memory_order_relaxed) &&
+		                      (activeView == static_cast<int>(View::kFlight) || activeView == static_cast<int>(View::kFarTravel));
+		const auto& lensSettings = s.For(lensView ? static_cast<View>(activeView) : View::kFlight);
+		const float zoom = 1.0f + (lensSettings.Zoom() - 1.0f) * g_lensEase.load(std::memory_order_relaxed);
+		ApplyLens(s.enabled && lensView && lensSettings.enabled && lensSettings.Zoom() > 1.001f, zoom);
 		ApplyOverrides(s.enabled && shipViewRunning && !s.gameIni.empty());
 	}
 

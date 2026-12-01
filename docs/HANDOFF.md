@@ -67,13 +67,24 @@ Last updated: 0.2.0 (2026-11-30).
 - The rule: planets against your ship = the camera distance multiplier d; your ship on screen =
   zoom / d; planets on screen = zoom. So a bigger ship with the same difference in scale needs a
   narrower lens (a narrower view around the ship). The only other way is bigger planets.
+- The lens (0.2.1): writing the render camera's frustum after the flight state's update does
+  nothing on screen (the 0.2.0 clip; the game sets it again later in the frame). The zoom goes
+  through the game's Prefs `fTPShipFOV:Camera` (90; the settings page allows 70-110) with the INI
+  floor `fTPShipFOVMin:Display` lowered to 1, both put back when no third-person flight/far travel
+  view has run for 150 ms. Untested whether the game reads it every frame. If not, next: the
+  game's set-FOV (Cinematic Conversation Camera SF hooks it at ID 64682 +0xF43; it writes
+  PlayerCamera +280 and the render frustum). Risk: if the game saved its Prefs while the narrowed
+  lens is set, it would keep it (pause stops the views, so it's put back before a settings menu).
+- The pull-back works from the camera's usual distance (follows it down at once, up over ~10 s),
+  not the game's: boosts and grav jumps move the camera from ~51 m to 63-89 m (and the lens to 120).
 - Hooks: TESCameraState's update (vtable slot 12, `void(void*, void*)`) of FlightCameraState,
   ShipActionCameraState (docking, landing, takeoff cinematics) and ShipFarTravelCameraState
   (Address Library vtable IDs from CommonLibSF). The hook runs off the main thread: the main
   thread (an SFSE permanent task) measures the camera-to-ship distance (ship 3D world bound
   centre), whether you're in the cockpit (camera within `fCockpitRadius` of you), and puts the
   render camera and frustum back once no ship view has run for 150 ms.
-- The cockpit (first person in the flight state) is left alone unless `[Cockpit] bLensZoom`.
+- The cockpit (first person in the flight state; the camera ~19 m from the ship's origin) is left
+  alone (0.2.1 removed the cockpit lens zoom: it was a frustum change too).
 - `[Ship] fModelScale` scales the ship's 3D root (picture only), third-person flight only.
 - `[GameIniWhileFlying]`: the game's INI/Prefs settings, set while a ship view runs and put back
   after. `bLogSettings` lists the game's settings about ships, flight, space and the lens.

@@ -2,6 +2,25 @@
 
 ## 0.2.1 - 2026-11-30 (test build)
 
+### Changed
+- **Zoom** works now. 0.2.0's lens change never reached the picture (the game sets its lens again
+  later in each frame), so only the pull-back worked and your ship always came out smaller. The
+  zoom now goes through the game's own third-person ship lens (Settings > Display), set while you
+  fly in third person and put back when you leave the pilot's seat; its usual 70-degree floor is
+  lowered while it's in use. The log names the lens: "Zoom: the game's ship lens 90.0 degrees,
+  narrowed to ...".
+- Each view is now set by **Zoom** (`fZoom`: everything bigger, your ship and the universe alike)
+  and **Planets vs your ship** (`fPlanetScale`: your ship smaller next to everything else). Your
+  ship on screen is zoom / planets. A 0.2.0 `fShipSize` in your `_user.ini` is turned into the
+  zoom it meant.
+- Flight defaults to zoom x4 and planets x4: your ship at its usual size, everything else four
+  times bigger. Far travel: x3 and x3.
+- Grav jumps and boosts: the game moves its camera back from about 51 m to 63-89 m for a few
+  seconds; the pull-back now works from your usual distance instead of multiplying that, so your
+  ship no longer shrinks to a dot during a jump.
+- The cockpit lens zoom is gone (it never reached the picture either); the cockpit is left as the
+  game has it. Cockpit radius is INI-only.
+
 ### Fixed
 - After the cockpit view, third-person flight could push the picture towards your ship instead of
   away from it for about half a second: the cockpit view (where your ship's centre is behind you)

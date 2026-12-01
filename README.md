@@ -18,27 +18,30 @@ your ship and narrows the lens. Planets get bigger, and your ship gets the same 
 
 Each ship view has two settings:
 
+- **Zoom:** narrows the lens. Your ship and everything around it get bigger together, as if
+  the camera moved closer, and you see less around the ship. It uses the game's own
+  third-person ship lens (Settings > Display), and puts it back when you leave the pilot's seat.
 - **Planets vs your ship:** how many times bigger planets, moons, distant stations and the
   star look next to your ship than in the game's own view. The camera moves that many times
-  further back.
-- **Your ship on screen:** your ship's size compared with the game's own view.
+  further back, so your ship gets smaller next to everything else.
 
-The lens narrows by the two multiplied together. To make your ship bigger without changing the
-difference in scale, the lens has to narrow: planets grow too, and you see less around the ship.
+Your ship's size on screen is zoom ÷ planets. With both at the same value, your ship keeps
+its usual size and everything else is that many times bigger.
 
-- **Third-person flight:** planets ×4 next to your ship, your ship at 80% of its usual size
-  (camera 4× as far back, lens 3.2× narrower).
-- **Grav jumps and far travel:** planets ×3, your ship at 80%.
-- **Ship cinematics (docking, landing, takeoff):** left alone by default. The log records each
-  one's lens and distance.
-- **Cockpit:** optional lens zoom (off by default).
+- **Third-person flight:** zoom ×4, planets ×4. Your ship looks as big as usual, and planets
+  and stations look four times as big.
+- **Grav jumps and far travel:** ×3 and ×3. With Seamless Grav Jumps, grav jumps stay in the
+  flight camera and use its settings.
+- **Ship cinematics (docking, landing, takeoff):** left alone by default. Docking camera mods
+  such as More Visualized Docking use their own camera.
+- **Cockpit:** left as the game has it.
 - **Test options:** draw your ship's model smaller (`[Ship] fModelScale`), and change any of
   the game's INI settings only while flying (`[GameIniWhileFlying]`).
 - **F1 settings page** (with SFSE Menu Framework): General (the mod's master switch) and
   Testing (every option). Changes apply at once.
 
-The game's own camera is untouched: only the picture moves, back along the line it looks
-down, so the aim point stays at the centre of the screen. The effect eases in over 0.75 s
+Only the picture moves back, along the line the camera looks down, so the aim point stays at
+the centre of the screen. The effect eases in over 0.75 s
 when a view starts.
 
 Not yet in this build: making the planets themselves bigger (their radius), and changing

@@ -42,34 +42,26 @@ namespace PNB::Menu
 
 			// ---- Testing: every option ----
 			{ "Testing", "Third-person flight", "Flight", "bEnabled", "Flight camera", Kind::kBool, 0, 1, nullptr,
-				"Third-person flight filmed like the docking cinematics: from further back, through a narrower lens." },
-			{ "Testing", "Third-person flight", "Flight", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
-				"How many times bigger planets, moons, stations far away and the star look next to your ship than in the game's own view. The camera goes this many times further back from your ship.",
+				"Third-person flight with the zoom and the planets' scale below." },
+			{ "Testing", "Third-person flight", "Flight", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"Narrows the lens: your ship and everything around it get bigger together, as if the camera moved closer. You see less around the ship. Through the game's own third-person ship lens (Settings > Display), put back when you leave the pilot's seat.",
 				"Flight", "bEnabled" },
-			{ "Testing", "Third-person flight", "Flight", "fShipSize", "Your ship on screen", Kind::kFloat, 0.25f, 2.0f, "x%.2f",
-				"Your ship's size on screen against the game's own view (x1.00 the same size). Bigger here keeps the same difference in scale, through a narrower lens: planets grow too, and you see less around the ship.",
+			{ "Testing", "Third-person flight", "Flight", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"How many times bigger planets, moons, stations far away and the star look next to your ship than in the game's view. The camera moves this many times further back from your ship, so your ship gets smaller while everything far away stays the size the zoom makes it.",
 				"Flight", "bEnabled" },
 
 			{ "Testing", "Grav jumps and far travel", "FarTravel", "bEnabled", "Far travel camera", Kind::kBool, 0, 1, nullptr,
-				"The grav jump and far travel camera, filmed the same way." },
+				"The grav jump and far travel camera. With Seamless Grav Jumps, grav jumps stay in the flight camera and use its settings instead." },
+			{ "Testing", "Grav jumps and far travel", "FarTravel", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"Narrows the lens: your ship and everything around it get bigger together.", "FarTravel", "bEnabled" },
 			{ "Testing", "Grav jumps and far travel", "FarTravel", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
-				"How many times bigger planets and the star look next to your ship than in the game's own view.", "FarTravel", "bEnabled" },
-			{ "Testing", "Grav jumps and far travel", "FarTravel", "fShipSize", "Your ship on screen", Kind::kFloat, 0.25f, 2.0f, "x%.2f",
-				"Your ship's size on screen against the game's own view.", "FarTravel", "bEnabled" },
+				"How many times bigger planets and the star look next to your ship than in the game's view.", "FarTravel", "bEnabled" },
 
 			{ "Testing", "Ship cinematics (docking, landing, takeoff)", "ShipCinematics", "bEnabled", "Change the cinematics", Kind::kBool, 0, 1, nullptr,
-				"The game's ship cinematics, and docking camera mods such as More Visualized Docking. They already film from far away, so they're left alone by default; the log records each one's lens and distance either way." },
+				"The game's ship cinematics. Docking camera mods such as More Visualized Docking use their own camera, which this doesn't reach. Left alone by default; the log records each cinematic's lens and distance either way." },
 			{ "Testing", "Ship cinematics (docking, landing, takeoff)", "ShipCinematics", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
-				"How many times bigger planets and stations look next to your ship than in the cinematic's own shot.", "ShipCinematics", "bEnabled" },
-			{ "Testing", "Ship cinematics (docking, landing, takeoff)", "ShipCinematics", "fShipSize", "Your ship on screen", Kind::kFloat, 0.25f, 2.0f, "x%.2f",
-				"Your ship's size on screen against the cinematic's own shot.", "ShipCinematics", "bEnabled" },
-
-			{ "Testing", "Cockpit", "Cockpit", "bLensZoom", "Cockpit lens zoom", Kind::kBool, 0, 1, nullptr,
-				"From the pilot's seat, a narrower lens is the only way to make planets bigger, and it magnifies the cockpit too." },
-			{ "Testing", "Cockpit", "Cockpit", "fLensZoom", "Lens zoom", Kind::kFloat, 1.0f, 4.0f, "x%.2f",
-				"How many times narrower the lens is in the cockpit (planets this many times bigger).", "Cockpit", "bLensZoom" },
-			{ "Testing", "Cockpit", "Cockpit", "fCockpitRadius", "Cockpit radius (m)", Kind::kFloat, 0.5f, 10.0f, "%.1f",
-				"The camera within this many metres of you counts as the cockpit view, which the flight settings leave alone." },
+				"How many times bigger planets and stations look next to your ship than in the cinematic's own shot (the camera moves further back; no zoom in cinematics yet).",
+				"ShipCinematics", "bEnabled" },
 
 			{ "Testing", "Ship model", "Ship", "fModelScale", "Ship model size", Kind::kFloat, 0.1f, 2.0f, "x%.2f",
 				"Test option: your ship's model drawn at this size in third-person flight (x1.00 its real size). Only the picture: it still collides and docks at its real size, and it changes its size next to stations and other ships too." },
@@ -302,13 +294,13 @@ namespace PNB::Menu
 		void CameraNote(const Entry& a_entry)
 		{
 			const auto planet = IndexOf(a_entry.section, "fPlanetScale");
-			const auto ship = IndexOf(a_entry.section, "fShipSize");
-			if (!planet || !ship) {
+			const auto zoomAt = IndexOf(a_entry.section, "fZoom");
+			if (!planet) {
 				return;
 			}
 			const float p = AsFloat(g_values[*planet].text, 1.0f);
-			const float s = AsFloat(g_values[*ship].text, 1.0f);
-			ImGuiMCP::TextDisabled("Camera %.1fx as far back, lens %.1fx narrower: planets %.1fx their size on screen, your ship %.0f%%.", p, p * s, p * s, 100.0f * s);
+			const float z = zoomAt ? AsFloat(g_values[*zoomAt].text, 1.0f) : 1.0f;
+			ImGuiMCP::TextDisabled("On screen, against the game's view: planets %.1fx, your ship %.0f%%. Camera %.1fx as far back from your ship.", z, 100.0f * z / p, p);
 		}
 
 		// The widget for one setting; a change is written straight away (sliders on release).
@@ -400,7 +392,7 @@ namespace PNB::Menu
 					ImGuiMCP::BeginDisabled(true);
 				}
 				DrawEntry(i);
-				if (std::string_view{ e.key } == "fShipSize") {
+				if (std::string_view{ e.key } == "fPlanetScale") {
 					CameraNote(e);
 				}
 				if (off) {
@@ -427,7 +419,7 @@ namespace PNB::Menu
 			note("Changes apply at once, from the next frame.");
 			note("Changes go to PlanetsNotBalls_user.ini (with Mod Organizer, in its overwrite folder). Every setting is explained in PlanetsNotBalls.ini (Data\\SFSE\\Plugins), which also has [GameIniWhileFlying]: the game's own INI settings, changed only while you fly.");
 			if (std::string_view{ a_page } == "Testing") {
-				note("Planets vs your ship sets the difference in scale; Your ship on screen sets how big your ship is within it. A bigger ship with the same difference means a narrower lens: planets grow too, and you see less around the ship.");
+				note("Zoom makes everything bigger, your ship and the universe alike. Planets vs your ship makes your ship smaller next to everything else. Zoom and Planets vs your ship at the same value: your ship at its usual size, everything else that many times bigger.");
 			}
 			if (!g_status.empty()) {
 				ImGuiMCP::TextDisabled("%s", g_status.c_str());

@@ -30,8 +30,19 @@ Last updated: 0.2.1 (2026-11-30).
 
 ## Test 0.2.1
 
+- [ ] The zoom works: F1 > Testing, flight Zoom x2 and Planets x1: everything twice as big as with
+      the mod off. Log: `Zoom: the game's ship lens 90.0 degrees, narrowed to 53.1 at x2.00`, and the
+      `View: flight` lines' "lens on screen" near 53 degrees (it was 90 in 0.2.0). If it stays 90,
+      the game reads its ship lens setting only at some other moment: next, the game's set-FOV call.
+- [ ] Defaults (zoom x4, planets x4): your ship its usual size, planets and stations four times as
+      big. Is that the look? (A style call, the defaults can change.)
+- [ ] Leaving the pilot's seat: the game's ship lens back to 90 (Settings > Display shows 90). Log:
+      `Zoom off: the game's ship lens back to 90.0 degrees`.
+- [ ] A grav jump (Seamless Grav Jumps): your ship no longer shrinks to a dot. Log: `View: flight`
+      lines during it show the game's camera at 63-89 m, "usually" staying near 51 m.
 - [ ] Cockpit, then third person, several times: the picture never jumps towards the ship. Log:
       at most one `The flight camera looks along its root's ...` line per session (none expected).
+- [ ] Ship target markers on their targets at x4 zoom.
 
 ## Tested
 
@@ -43,6 +54,11 @@ Last updated: 0.2.1 (2026-11-30).
       Seamless Grav Jumps keeps grav jumps in the flight camera. Found: the cockpit flipped the
       direction the picture moves (fixed in 0.2.1); the ship's bounds unreliable (0 or 2,119 m).
       Tried: planets x4-6.4, ship 25-200%, ship model x0.1-2.
+- [x] 0.2.0 clip (2026-11-30 19:09): zoom x2 with planets x1 changed nothing on screen (planet,
+      station and ship the same size as with the mod off): the frustum change never reached the
+      picture. Grav jumps made the ship "super tiny": the game moves its camera back to 63-89 m and
+      widens to 120 degrees, and the pull-back multiplied that. Markers stayed on targets (no zoom
+      was actually applied). Fixed in 0.2.1.
 
 - [x] 0.1.0: works; the scale of ship against planets and stations "looks much better", but the
       ship too small (planets x4, ship 50%). Led to 0.2.0's two sliders.

@@ -12,19 +12,22 @@ namespace PNB
 	};
 	const char* ViewName(View a_view);
 
-	// Two numbers the player sets; the camera works out its own from them.
+	// Two numbers the player sets (0.2.1):
+	//   zoom:        the lens, narrowed this many times: your ship and everything around it bigger
+	//                together, as if the camera moved closer. Through the game's own third-person
+	//                ship lens (Prefs fTPShipFOV); 0.2.0's frustum change never reached the picture.
 	//   planetScale: how many times bigger planets (and anything far away) look next to your ship
-	//                than in the game's own view. That's how many times further back the camera goes.
-	//   shipSize:    your ship's size on screen, against the game's own view.
-	// The lens narrows planetScale * shipSize times: planets on screen grow by that much.
+	//                than in the game's own view: the camera goes this many times further back.
+	// Your ship on screen: zoom / planetScale of the game's. Planets on screen: zoom.
 	struct ViewSettings
 	{
 		bool  enabled{ true };
 		float planetScale{ 1.0f };
-		float shipSize{ 1.0f };
+		float zoom{ 1.0f };
 
 		[[nodiscard]] float Distance() const { return planetScale; }
-		[[nodiscard]] float Zoom() const { return planetScale * shipSize; }
+		[[nodiscard]] float Zoom() const { return zoom; }
+		[[nodiscard]] float ShipOnScreen() const { return zoom / planetScale; }
 	};
 
 	// An INI or Prefs setting of the game's, changed while you're in a ship camera and put back after.
@@ -41,8 +44,6 @@ namespace PNB
 
 		ViewSettings views[static_cast<int>(View::kCount)];
 
-		bool  cockpitZoomEnabled{ false };
-		float cockpitZoom{ 1.0f };
 		float cockpitRadius{ 3.0f };  // the camera within this many metres of you: you're in the cockpit
 
 		float shipModelScale{ 1.0f };  // third-person flight only, the picture only

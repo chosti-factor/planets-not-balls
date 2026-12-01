@@ -139,9 +139,9 @@ namespace PNB
 	{
 		// Defaults, also used for anything an INI leaves out.
 		*this = Settings{};
-		views[static_cast<int>(View::kFlight)] = { true, 4.0f, 0.8f };
+		views[static_cast<int>(View::kFlight)] = { true, 4.0f, 4.0f };
 		views[static_cast<int>(View::kAction)] = { false, 1.0f, 1.0f };
-		views[static_cast<int>(View::kFarTravel)] = { true, 3.0f, 0.8f };
+		views[static_cast<int>(View::kFarTravel)] = { true, 3.0f, 3.0f };
 
 		ReadInto(L"General", L"bEnabled", enabled);
 		ReadInto(L"General", L"fEaseSeconds", easeSeconds, 0.0f, 10.0f);
@@ -155,11 +155,18 @@ namespace PNB
 			auto& v = views[static_cast<int>(view)];
 			ReadInto(name, L"bEnabled", v.enabled);
 			ReadInto(name, L"fPlanetScale", v.planetScale, 1.0f, 20.0f);
-			ReadInto(name, L"fShipSize", v.shipSize, 0.1f, 3.0f);
+			ReadInto(name, L"fZoom", v.zoom, 1.0f, 8.0f);
+			// 0.2.0's "your ship on screen" (fShipSize) in your _user.ini, with no zoom of your own:
+			// the zoom it meant (0.2.0 multiplied the two).
+			if (const auto ship = ReadRaw(kUserIniPath, name, L"fShipSize"); ship && !ReadRaw(kUserIniPath, name, L"fZoom")) {
+				const float shipSize = std::wcstof(ship->c_str(), nullptr);
+				if (std::isfinite(shipSize) && shipSize > 0.0f) {
+					v.zoom = std::clamp(v.planetScale * shipSize, 1.0f, 8.0f);
+					REX::INFO("[{}] fShipSize={:.2f} in your _user.ini (0.2.0's setting): zoom x{:.2f}", Narrow(name), shipSize, v.zoom);
+				}
+			}
 		}
 
-		ReadInto(L"Cockpit", L"bLensZoom", cockpitZoomEnabled);
-		ReadInto(L"Cockpit", L"fLensZoom", cockpitZoom, 0.25f, 20.0f);
 		ReadInto(L"Cockpit", L"fCockpitRadius", cockpitRadius, 0.5f, 20.0f);
 
 		ReadInto(L"Ship", L"fModelScale", shipModelScale, 0.05f, 4.0f);
@@ -175,10 +182,9 @@ namespace PNB
 		REX::INFO("Settings: enabled={}, ease {:.2f} s", enabled, easeSeconds);
 		for (int i = 0; i < static_cast<int>(View::kCount); ++i) {
 			const auto& v = views[i];
-			REX::INFO("  {}: {} - planets x{:.2f} next to your ship, your ship {:.0f}% on screen (camera x{:.2f} as far back, lens x{:.2f} narrower)",
-				ViewName(static_cast<View>(i)), v.enabled ? "on" : "off", v.planetScale, 100.0f * v.shipSize, v.Distance(), v.Zoom());
+			REX::INFO("  {}: {} - zoom x{:.2f}, planets x{:.2f} next to your ship (camera x{:.2f} as far back; your ship {:.0f}% of the game's size on screen, planets x{:.2f})",
+				ViewName(static_cast<View>(i)), v.enabled ? "on" : "off", v.zoom, v.planetScale, v.Distance(), 100.0f * v.ShipOnScreen(), v.zoom);
 		}
-		REX::INFO("  cockpit lens zoom: {} x{:.2f}; ship model scale x{:.2f}; {} game INI override(s) while flying",
-			cockpitZoomEnabled ? "on" : "off", cockpitZoom, shipModelScale, gameIni.size());
+		REX::INFO("  ship model scale x{:.2f}; {} game INI override(s) while flying", shipModelScale, gameIni.size());
 	}
 }
