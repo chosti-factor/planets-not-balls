@@ -12,11 +12,19 @@ namespace PNB
 	};
 	const char* ViewName(View a_view);
 
+	// Two numbers the player sets; the camera works out its own from them.
+	//   planetScale: how many times bigger planets (and anything far away) look next to your ship
+	//                than in the game's own view. That's how many times further back the camera goes.
+	//   shipSize:    your ship's size on screen, against the game's own view.
+	// The lens narrows planetScale * shipSize times: planets on screen grow by that much.
 	struct ViewSettings
 	{
 		bool  enabled{ true };
-		float distance{ 1.0f };  // the game's camera distance from your ship, times this
-		float zoom{ 1.0f };      // the game's lens, narrowed this many times (planets this much bigger)
+		float planetScale{ 1.0f };
+		float shipSize{ 1.0f };
+
+		[[nodiscard]] float Distance() const { return planetScale; }
+		[[nodiscard]] float Zoom() const { return planetScale * shipSize; }
 	};
 
 	// An INI or Prefs setting of the game's, changed while you're in a ship camera and put back after.
@@ -46,6 +54,9 @@ namespace PNB
 
 		static Settings& Get();
 		void             Load();
+		// Main thread: reads the INIs again if either changed on disk (the menu writes the _user.ini).
+		// True if it did.
+		bool ReloadIfChanged();
 
 		const ViewSettings& For(View a_view) const { return views[static_cast<int>(a_view)]; }
 	};

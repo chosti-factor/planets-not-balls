@@ -88,6 +88,33 @@ namespace PNB
 		}
 	}
 
+	namespace
+	{
+		std::uint64_t WriteTime(const wchar_t* a_path)
+		{
+			WIN32_FILE_ATTRIBUTE_DATA data{};
+			if (!::GetFileAttributesExW(a_path, GetFileExInfoStandard, &data)) {
+				return 0;
+			}
+			return (static_cast<std::uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) | data.ftLastWriteTime.dwLowDateTime;
+		}
+
+		std::uint64_t g_mainTime = 0;
+		std::uint64_t g_userTime = 0;
+	}
+
+	bool Settings::ReloadIfChanged()
+	{
+		const auto mainTime = WriteTime(kIniPath);
+		const auto userTime = WriteTime(kUserIniPath);
+		if (mainTime == g_mainTime && userTime == g_userTime) {
+			return false;
+		}
+		REX::INFO("The INI changed; reading it again");
+		Load();
+		return true;
+	}
+
 	const char* ViewName(View a_view)
 	{
 		switch (a_view) {
@@ -111,9 +138,10 @@ namespace PNB
 	void Settings::Load()
 	{
 		// Defaults, also used for anything an INI leaves out.
-		views[static_cast<int>(View::kFlight)] = { true, 4.0f, 2.0f };
+		*this = Settings{};
+		views[static_cast<int>(View::kFlight)] = { true, 4.0f, 0.8f };
 		views[static_cast<int>(View::kAction)] = { false, 1.0f, 1.0f };
-		views[static_cast<int>(View::kFarTravel)] = { true, 3.0f, 1.5f };
+		views[static_cast<int>(View::kFarTravel)] = { true, 3.0f, 0.8f };
 
 		ReadInto(L"General", L"bEnabled", enabled);
 		ReadInto(L"General", L"fEaseSeconds", easeSeconds, 0.0f, 10.0f);
@@ -126,8 +154,8 @@ namespace PNB
 		for (const auto& [view, name] : { Section{ View::kFlight, L"Flight" }, Section{ View::kAction, L"ShipCinematics" }, Section{ View::kFarTravel, L"FarTravel" } }) {
 			auto& v = views[static_cast<int>(view)];
 			ReadInto(name, L"bEnabled", v.enabled);
-			ReadInto(name, L"fCameraDistance", v.distance, 0.25f, 50.0f);
-			ReadInto(name, L"fLensZoom", v.zoom, 0.25f, 20.0f);
+			ReadInto(name, L"fPlanetScale", v.planetScale, 1.0f, 20.0f);
+			ReadInto(name, L"fShipSize", v.shipSize, 0.1f, 3.0f);
 		}
 
 		ReadInto(L"Cockpit", L"bLensZoom", cockpitZoomEnabled);
@@ -141,11 +169,14 @@ namespace PNB
 		ReadInto(L"Debug", L"bLogSettings", logSettings);
 		ReadInto(L"Debug", L"bLogCamera", logCamera);
 
+		g_mainTime = WriteTime(kIniPath);
+		g_userTime = WriteTime(kUserIniPath);
+
 		REX::INFO("Settings: enabled={}, ease {:.2f} s", enabled, easeSeconds);
 		for (int i = 0; i < static_cast<int>(View::kCount); ++i) {
 			const auto& v = views[i];
-			REX::INFO("  {}: {} - camera distance x{:.2f}, lens zoom x{:.2f} (your ship {:.0f}% of its size on screen, planets {:.0f}%)",
-				ViewName(static_cast<View>(i)), v.enabled ? "on" : "off", v.distance, v.zoom, 100.0f * v.zoom / v.distance, 100.0f * v.zoom);
+			REX::INFO("  {}: {} - planets x{:.2f} next to your ship, your ship {:.0f}% on screen (camera x{:.2f} as far back, lens x{:.2f} narrower)",
+				ViewName(static_cast<View>(i)), v.enabled ? "on" : "off", v.planetScale, 100.0f * v.shipSize, v.Distance(), v.Zoom());
 		}
 		REX::INFO("  cockpit lens zoom: {} x{:.2f}; ship model scale x{:.2f}; {} game INI override(s) while flying",
 			cockpitZoomEnabled ? "on" : "off", cockpitZoom, shipModelScale, gameIni.size());

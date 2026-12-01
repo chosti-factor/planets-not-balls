@@ -92,7 +92,7 @@ jobs:
           if ("v$version" -ne $tag) { throw "tag $tag doesn't match xmake.lua's version $version" }
           $zip = "PlanetsNotBalls-$version.zip"
           Compress-Archive -Path package/* -DestinationPath $zip -Force
-          $notes = "Planets, not Balls $version.`n`nInstall the zip with a mod manager, or copy its SFSE folder into your Starfield Data folder. Requires Starfield 1.16.244, SFSE and Address Library for SFSE Plugins. What changed: CHANGELOG.md."
+          $notes = "Planets, not Balls $version.`n`nInstall the zip with a mod manager, or copy its SFSE folder into your Starfield Data folder. Requires Starfield 1.16.244, SFSE and Address Library for SFSE Plugins; SFSE Menu Framework is optional (the F1 settings page). What changed: CHANGELOG.md."
           gh release create $tag $zip --verify-tag --title "Planets, not Balls $version" --notes $notes
 
       - name: Upload mod

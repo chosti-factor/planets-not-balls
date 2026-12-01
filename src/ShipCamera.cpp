@@ -9,10 +9,11 @@
 //
 // So, after the game has placed its ship camera each frame, this moves the picture (the render
 // camera under the camera root, as Cinematic Conversation Camera SF does) straight back along
-// the way the camera looks, `fCameraDistance` times as far from the ship, and narrows the lens
-// `fLensZoom` times. Planets, moons and the star grow by the lens zoom; your ship's size on screen
-// becomes zoom / distance of what it was. The game's own camera (aim, controls) is untouched,
-// and pulling back along the view line keeps the aim point at the centre of the screen.
+// the way the camera looks, further from the ship, and narrows the lens. Planets, moons and the
+// star grow by the lens zoom; your ship's size on screen becomes zoom / distance of what it was.
+// The player sets two numbers (Settings.h): planets against your ship (the distance) and your
+// ship on screen (zoom / distance). The game's own camera (aim, controls) is untouched, and
+// pulling back along the view line keeps the aim point at the centre of the screen.
 
 namespace PNB::ShipCamera
 {
@@ -320,8 +321,8 @@ namespace PNB::ShipCamera
 			g_own.amount = s.easeSeconds > 0.0f ? std::min(1.0f, g_own.amount + dt / s.easeSeconds) : 1.0f;
 			const float t = g_own.amount * g_own.amount * (3.0f - 2.0f * g_own.amount);  // smoothstep
 
-			const float distanceMult = cockpit ? 1.0f : 1.0f + (vs.distance - 1.0f) * t;
-			const float zoom = 1.0f + ((cockpit ? s.cockpitZoom : vs.zoom) - 1.0f) * t;
+			const float distanceMult = cockpit ? 1.0f : 1.0f + (vs.Distance() - 1.0f) * t;
+			const float zoom = 1.0f + ((cockpit ? s.cockpitZoom : vs.Zoom()) - 1.0f) * t;
 
 			// The picture the game would draw, then moved back along the way it looks.
 			const auto pw = RootWorld(root);
@@ -515,6 +516,15 @@ namespace PNB::ShipCamera
 
 	void MainThreadFrame()
 	{
+		// The INI is read again when it changes (the settings page writes the _user.ini). Overrides
+		// of the game's settings are put back, then applied again from the new list.
+		static auto nextCheck = Clock::now();
+		if (Clock::now() >= nextCheck) {
+			nextCheck = Clock::now() + 500ms;
+			if (Settings::Get().ReloadIfChanged()) {
+				ApplyOverrides(false);  // from what was applied (kept apart from the settings); again below from the new list
+			}
+		}
 		const auto& s = Settings::Get();
 		auto*       player = RE::PlayerCharacter::GetSingleton();
 		auto*       camera = RE::PlayerCamera::GetSingleton();

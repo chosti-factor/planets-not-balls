@@ -1,0 +1,453 @@
+// Planets, not Balls: the in-game settings page (SFSE Menu Framework), in the style of
+// Cinematic Conversation Camera SF's.
+#include "Menu.h"
+
+#include <cstdio>
+
+#include <SFSEMCP/SFSEMenuFramework.hpp>
+
+namespace PNB::Menu
+{
+	namespace
+	{
+		constexpr auto kIniPath = L".\\Data\\SFSE\\Plugins\\PlanetsNotBalls.ini";
+		constexpr auto kUserIniPath = L".\\Data\\SFSE\\Plugins\\PlanetsNotBalls_user.ini";
+
+		enum class Kind
+		{
+			kBool,   // 0/1
+			kFloat,  // a range
+		};
+
+		struct Entry
+		{
+			const char* page;
+			const char* group;    // a heading within the page
+			const char* section;  // INI section
+			const char* key;      // INI key
+			const char* label;
+			Kind        kind;
+			float       min{ 0.0f };
+			float       max{ 1.0f };
+			const char* format{ nullptr };
+			const char* help{ nullptr };
+			const char* needsSection{ nullptr };  // only does something while this switch is on
+			const char* needsKey{ nullptr };
+		};
+
+		const Entry kEntries[]{
+			// ---- General ----
+			{ "General", "The mod", "General", "bEnabled", "Planets, not Balls", Kind::kBool, 0, 1, nullptr,
+				"Off: the whole mod stands down and every ship camera is the game's own." },
+
+			// ---- Testing: every option ----
+			{ "Testing", "Third-person flight", "Flight", "bEnabled", "Flight camera", Kind::kBool, 0, 1, nullptr,
+				"Third-person flight filmed like the docking cinematics: from further back, through a narrower lens." },
+			{ "Testing", "Third-person flight", "Flight", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"How many times bigger planets, moons, stations far away and the star look next to your ship than in the game's own view. The camera goes this many times further back from your ship.",
+				"Flight", "bEnabled" },
+			{ "Testing", "Third-person flight", "Flight", "fShipSize", "Your ship on screen", Kind::kFloat, 0.25f, 2.0f, "x%.2f",
+				"Your ship's size on screen against the game's own view (x1.00 the same size). Bigger here keeps the same difference in scale, through a narrower lens: planets grow too, and you see less around the ship.",
+				"Flight", "bEnabled" },
+
+			{ "Testing", "Grav jumps and far travel", "FarTravel", "bEnabled", "Far travel camera", Kind::kBool, 0, 1, nullptr,
+				"The grav jump and far travel camera, filmed the same way." },
+			{ "Testing", "Grav jumps and far travel", "FarTravel", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"How many times bigger planets and the star look next to your ship than in the game's own view.", "FarTravel", "bEnabled" },
+			{ "Testing", "Grav jumps and far travel", "FarTravel", "fShipSize", "Your ship on screen", Kind::kFloat, 0.25f, 2.0f, "x%.2f",
+				"Your ship's size on screen against the game's own view.", "FarTravel", "bEnabled" },
+
+			{ "Testing", "Ship cinematics (docking, landing, takeoff)", "ShipCinematics", "bEnabled", "Change the cinematics", Kind::kBool, 0, 1, nullptr,
+				"The game's ship cinematics, and docking camera mods such as More Visualized Docking. They already film from far away, so they're left alone by default; the log records each one's lens and distance either way." },
+			{ "Testing", "Ship cinematics (docking, landing, takeoff)", "ShipCinematics", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"How many times bigger planets and stations look next to your ship than in the cinematic's own shot.", "ShipCinematics", "bEnabled" },
+			{ "Testing", "Ship cinematics (docking, landing, takeoff)", "ShipCinematics", "fShipSize", "Your ship on screen", Kind::kFloat, 0.25f, 2.0f, "x%.2f",
+				"Your ship's size on screen against the cinematic's own shot.", "ShipCinematics", "bEnabled" },
+
+			{ "Testing", "Cockpit", "Cockpit", "bLensZoom", "Cockpit lens zoom", Kind::kBool, 0, 1, nullptr,
+				"From the pilot's seat, a narrower lens is the only way to make planets bigger, and it magnifies the cockpit too." },
+			{ "Testing", "Cockpit", "Cockpit", "fLensZoom", "Lens zoom", Kind::kFloat, 1.0f, 4.0f, "x%.2f",
+				"How many times narrower the lens is in the cockpit (planets this many times bigger).", "Cockpit", "bLensZoom" },
+			{ "Testing", "Cockpit", "Cockpit", "fCockpitRadius", "Cockpit radius (m)", Kind::kFloat, 0.5f, 10.0f, "%.1f",
+				"The camera within this many metres of you counts as the cockpit view, which the flight settings leave alone." },
+
+			{ "Testing", "Ship model", "Ship", "fModelScale", "Ship model size", Kind::kFloat, 0.1f, 2.0f, "x%.2f",
+				"Test option: your ship's model drawn at this size in third-person flight (x1.00 its real size). Only the picture: it still collides and docks at its real size, and it changes its size next to stations and other ships too." },
+
+			{ "Testing", "Transitions", "General", "fEaseSeconds", "Ease in (seconds)", Kind::kFloat, 0.0f, 3.0f, "%.2f",
+				"How long the effect takes to come in when a ship view starts (0: at once)." },
+
+			{ "Testing", "Log", "Debug", "bLogCamera", "Log ship cameras", Kind::kBool, 0, 1, nullptr,
+				"Each ship view's camera distance and lens in PlanetsNotBalls.log (Documents\\My Games\\Starfield\\SFSE\\Logs), every 5 seconds while it lasts." },
+			{ "Testing", "Log", "Debug", "bLogSettings", "Log the game's settings at start", Kind::kBool, 0, 1, nullptr,
+				"The game's own INI settings about ships, flight, space and the lens, listed in the log when the game starts (for [GameIniWhileFlying] in the INI)." },
+		};
+
+		constexpr std::size_t kCount = std::extent_v<decltype(kEntries)>;
+
+		// ---- Reading and writing the INI ----------------------------------------------------
+
+		std::wstring Wide(const char* a_text)
+		{
+			std::wstring out;
+			for (const char* c = a_text; *c; ++c) {
+				out.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*c)));
+			}
+			return out;
+		}
+
+		std::string Narrow(const wchar_t* a_text)
+		{
+			std::string out;
+			for (const wchar_t* c = a_text; *c; ++c) {
+				out.push_back(*c < 0x80 ? static_cast<char>(*c) : '?');
+			}
+			return out;
+		}
+
+		std::optional<std::string> ReadKey(const wchar_t* a_path, const char* a_section, const char* a_key)
+		{
+			wchar_t    buffer[512]{};
+			const auto section = Wide(a_section);
+			const auto key = Wide(a_key);
+			::GetPrivateProfileStringW(section.c_str(), key.c_str(), L"\x01", buffer, 511, a_path);
+			if (buffer[0] == L'\x01') {
+				return std::nullopt;
+			}
+			std::string value = Narrow(buffer);
+			if (const auto comment = value.find(';'); comment != std::string::npos) {
+				value.erase(comment);
+			}
+			while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) {
+				value.pop_back();
+			}
+			return value;
+		}
+
+		struct Value
+		{
+			std::string text;           // as in the INI
+			bool        mine{ false };  // set in the _user.ini
+		};
+
+		std::array<Value, kCount>                      g_values;
+		std::array<std::optional<std::string>, kCount> g_defaults;  // the shipped INI's values
+		std::chrono::steady_clock::time_point          g_readAt{};
+		std::string                                    g_status;
+
+		void ReadAll()
+		{
+			for (std::size_t i = 0; i < kCount; ++i) {
+				const auto& e = kEntries[i];
+				if (auto mine = ReadKey(kUserIniPath, e.section, e.key)) {
+					g_values[i] = { *mine, true };
+				} else if (auto main = ReadKey(kIniPath, e.section, e.key)) {
+					g_values[i] = { *main, false };
+				} else {
+					g_values[i] = { "", false };
+				}
+				g_defaults[i] = ReadKey(kIniPath, e.section, e.key);
+			}
+			g_readAt = std::chrono::steady_clock::now();
+		}
+
+		int AsInt(const std::string& a_text, int a_default)
+		{
+			try {
+				return a_text.empty() ? a_default : std::stoi(a_text);
+			} catch (...) {
+				return a_default;
+			}
+		}
+
+		float AsFloat(const std::string& a_text, float a_default)
+		{
+			try {
+				return a_text.empty() ? a_default : std::stof(a_text);
+			} catch (...) {
+				return a_default;
+			}
+		}
+
+		std::optional<std::size_t> IndexOf(const char* a_section, const char* a_key)
+		{
+			for (std::size_t i = 0; i < kCount; ++i) {
+				if (std::string_view{ kEntries[i].section } == a_section && std::string_view{ kEntries[i].key } == a_key) {
+					return i;
+				}
+			}
+			return std::nullopt;
+		}
+
+		bool Same(const std::string& a_a, const std::string& a_b)
+		{
+			return std::abs(AsFloat(a_a, 0.0f) - AsFloat(a_b, 0.0f)) < 1.0e-3f;
+		}
+
+		// A value as the page shows it, for the default button.
+		std::string Shown(const Entry& a_entry, const std::string& a_text)
+		{
+			if (a_entry.kind == Kind::kBool) {
+				return AsInt(a_text, 0) != 0 ? "On" : "Off";
+			}
+			char buffer[32]{};
+			std::snprintf(buffer, sizeof(buffer), a_entry.format ? a_entry.format : "%.2f", AsFloat(a_text, a_entry.min));
+			return buffer;
+		}
+
+		void Reset(std::size_t a_index)
+		{
+			const auto& e = kEntries[a_index];
+			const auto  section = Wide(e.section);
+			const auto  key = Wide(e.key);
+			::WritePrivateProfileStringW(section.c_str(), key.c_str(), nullptr, kUserIniPath);  // removes the line
+			ReadAll();
+			const auto& def = g_defaults[a_index];
+			g_status = def ? std::format("[{}] {} is back at its default ({}).", e.section, e.key, Shown(e, *def)) :
+			                 std::format("[{}] {} back to the INI's value.", e.section, e.key);
+		}
+
+		void Write(std::size_t a_index, const std::string& a_text)
+		{
+			const auto& e = kEntries[a_index];
+			// Back at the default: your line comes out of the _user.ini rather than repeating it.
+			if (const auto& def = g_defaults[a_index]; def && Same(a_text, *def)) {
+				Reset(a_index);
+				return;
+			}
+			const auto section = Wide(e.section);
+			const auto key = Wide(e.key);
+			const auto text = Wide(a_text.c_str());
+			if (::WritePrivateProfileStringW(section.c_str(), key.c_str(), text.c_str(), kUserIniPath)) {
+				g_values[a_index] = { a_text, true };
+				g_status = std::format("Saved [{}] {}={} to your _user.ini.", e.section, e.key, a_text);
+			} else {
+				g_status = std::format("Couldn't write [{}] {} to PlanetsNotBalls_user.ini (Data\\SFSE\\Plugins).", e.section, e.key);
+			}
+		}
+
+		// ---- Drawing ------------------------------------------------------------------------
+
+		// A group's heading: white and bold (drawn twice, a hair apart; the framework has no bold
+		// font), with a line after it to the page's edge.
+		void Heading(const char* a_text)
+		{
+			const auto  pos = ImGuiMCP::GetCursorScreenPos();
+			const auto  size = ImGuiMCP::CalcTextSize(a_text);
+			const float avail = ImGuiMCP::GetContentRegionAvail().x;
+			const float bold = (std::max)(1.0f, ImGuiMCP::GetFontSize() / 28.0f);
+			const auto  white = ImGuiMCP::GetColorU32(ImGuiMCP::ImVec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+			auto*       list = ImGuiMCP::GetWindowDrawList();
+			ImGuiMCP::ImDrawListManager::AddText(list, pos, white, a_text);
+			ImGuiMCP::ImDrawListManager::AddText(list, ImGuiMCP::ImVec2{ pos.x + bold, pos.y }, white, a_text);
+			const float y = pos.y + size.y * 0.5f;
+			const float from = pos.x + size.x + bold + ImGuiMCP::GetFontSize() * 0.5f;
+			if (from < pos.x + avail) {
+				ImGuiMCP::ImDrawListManager::AddLine(list, ImGuiMCP::ImVec2{ from, y }, ImGuiMCP::ImVec2{ pos.x + avail, y },
+					ImGuiMCP::GetColorU32(ImGuiMCP::ImGuiCol_Separator), 1.0f);
+			}
+			ImGuiMCP::Dummy(ImGuiMCP::ImVec2{ (std::max)(1.0f, avail), size.y });
+		}
+
+		std::string g_needsNote;  // while drawing a greyed-out setting: what it needs
+
+		void Help(const Entry& a_entry)
+		{
+			if (!g_needsNote.empty()) {
+				ImGuiMCP::SetItemTooltip("%s%s%s", g_needsNote.c_str(), a_entry.help ? "\n\n" : "", a_entry.help ? a_entry.help : "");
+			} else if (a_entry.help) {
+				ImGuiMCP::SetItemTooltip("%s", a_entry.help);
+			}
+		}
+
+		// An on/off switch, as on a phone: a rounded track, green when on and grey when off, its
+		// knob at the end that's on; the label beside it. Clicking the switch or the label flips it.
+		bool Switch(const Entry& a_entry, bool* a_on)
+		{
+			const auto  pos = ImGuiMCP::GetCursorScreenPos();
+			const float h = ImGuiMCP::GetFrameHeight();
+			const float w = h * 1.75f;
+			bool        flipped = ImGuiMCP::InvisibleButton("##switch", ImGuiMCP::ImVec2{ w, h });
+			const bool  hovered = ImGuiMCP::IsItemHovered();
+			Help(a_entry);
+			auto*      list = ImGuiMCP::GetWindowDrawList();
+			const auto track = *a_on ? ImGuiMCP::ImVec4{ 0.20f, 0.78f, 0.35f, 1.0f } : ImGuiMCP::ImVec4{ 0.40f, 0.40f, 0.43f, 1.0f };
+			const auto trackLit = ImGuiMCP::ImVec4{ track.x + 0.06f, track.y + 0.06f, track.z + 0.06f, 1.0f };
+			ImGuiMCP::ImDrawListManager::AddRectFilled(list, pos, ImGuiMCP::ImVec2{ pos.x + w, pos.y + h },
+				ImGuiMCP::GetColorU32(hovered ? trackLit : track), h * 0.5f, 0);
+			const float r = h * 0.5f - 2.0f;
+			const float knobX = *a_on ? pos.x + w - h * 0.5f : pos.x + h * 0.5f;
+			ImGuiMCP::ImDrawListManager::AddCircleFilled(list, ImGuiMCP::ImVec2{ knobX, pos.y + h * 0.5f }, r,
+				ImGuiMCP::GetColorU32(ImGuiMCP::ImVec4{ 1.0f, 1.0f, 1.0f, 1.0f }), 24);
+			ImGuiMCP::SameLine();
+			ImGuiMCP::AlignTextToFramePadding();
+			if (!*a_on) {
+				ImGuiMCP::PushStyleColor(ImGuiMCP::ImGuiCol_Text, ImGuiMCP::GetStyle()->Colors[ImGuiMCP::ImGuiCol_TextDisabled]);
+			}
+			ImGuiMCP::TextUnformatted(a_entry.label);
+			if (!*a_on) {
+				ImGuiMCP::PopStyleColor(1);
+			}
+			if (ImGuiMCP::IsItemClicked()) {
+				flipped = true;
+			}
+			Help(a_entry);
+			if (flipped) {
+				*a_on = !*a_on;
+			}
+			return flipped;
+		}
+
+		// Under a view's "Your ship on screen": what the two numbers come to, in camera terms.
+		void CameraNote(const Entry& a_entry)
+		{
+			const auto planet = IndexOf(a_entry.section, "fPlanetScale");
+			const auto ship = IndexOf(a_entry.section, "fShipSize");
+			if (!planet || !ship) {
+				return;
+			}
+			const float p = AsFloat(g_values[*planet].text, 1.0f);
+			const float s = AsFloat(g_values[*ship].text, 1.0f);
+			ImGuiMCP::TextDisabled("Camera %.1fx as far back, lens %.1fx narrower: planets %.1fx their size on screen, your ship %.0f%%.", p, p * s, p * s, 100.0f * s);
+		}
+
+		// The widget for one setting; a change is written straight away (sliders on release).
+		void DrawEntry(std::size_t a_index)
+		{
+			const auto& e = kEntries[a_index];
+			auto&       v = g_values[a_index];
+			const auto id = std::format("{}.{}", e.section, e.key);
+			ImGuiMCP::PushID(id.c_str());
+			switch (e.kind) {
+			case Kind::kBool:
+				{
+					bool on = AsInt(v.text, 0) != 0;
+					if (Switch(e, &on)) {
+						Write(a_index, on ? "1" : "0");
+					}
+					break;
+				}
+			case Kind::kFloat:
+				{
+					float value = std::clamp(AsFloat(v.text, e.min), e.min, e.max);
+					ImGuiMCP::SliderFloat(e.label, &value, e.min, e.max, e.format ? e.format : "%.2f");
+					Help(e);
+					if (ImGuiMCP::IsItemDeactivatedAfterEdit()) {
+						Write(a_index, std::format("{:.2f}", value));
+					} else if (ImGuiMCP::IsItemActive()) {
+						v.text = std::format("{:.2f}", value);
+					}
+					break;
+				}
+			}
+			// A button naming the default, there exactly while the setting isn't at it.
+			if (const auto& def = g_defaults[a_index]; def && !Same(v.text, *def)) {
+				ImGuiMCP::SameLine();
+				const auto label = std::format("Default: {}", Shown(e, *def));
+				if (ImGuiMCP::SmallButton(label.c_str())) {
+					Reset(a_index);
+				}
+				const auto tip = std::format("Sets it back to its default ({}) and takes your change out of the _user.ini.", Shown(e, *def));
+				ImGuiMCP::SetItemTooltip("%s", tip.c_str());
+			} else if (!def && v.mine) {
+				ImGuiMCP::SameLine();
+				if (ImGuiMCP::SmallButton("Reset")) {
+					Reset(a_index);
+				}
+				ImGuiMCP::SetItemTooltip("%s", "Back to the INI's value (removes your change from the _user.ini).");
+			}
+			ImGuiMCP::PopID();
+		}
+
+		void DrawPage(const char* a_page)
+		{
+			// Re-read every couple of seconds, so edits made to the files by hand show up too.
+			if (std::chrono::steady_clock::now() - g_readAt > std::chrono::seconds(2) && !ImGuiMCP::IsAnyItemActive()) {
+				ReadAll();
+			}
+			ImGuiMCP::PushItemWidth((std::max)(ImGuiMCP::GetContentRegionAvail().x * 0.22f, ImGuiMCP::GetFontSize() * 8.5f));
+			const char* group = nullptr;
+			for (std::size_t i = 0; i < kCount; ++i) {
+				const auto& e = kEntries[i];
+				if (std::string_view{ e.page } != a_page) {
+					continue;
+				}
+				if (!group || std::string_view{ group } != e.group) {
+					if (group) {
+						ImGuiMCP::Spacing();
+						ImGuiMCP::Spacing();
+					}
+					group = e.group;
+					Heading(group);
+				}
+				// Indented under the switch it needs, greyed out while that's off, with a corner line
+				// from the setting above, as in a tree.
+				const auto  parent = e.needsKey ? IndexOf(e.needsSection, e.needsKey) : std::nullopt;
+				const char* off = parent && AsFloat(g_values[*parent].text, 1.0f) == 0.0f ? kEntries[*parent].label : nullptr;
+				const float kStep = ImGuiMCP::GetFontSize() * 3.4f;
+				if (parent) {
+					ImGuiMCP::Indent(kStep);
+					const auto  at = ImGuiMCP::GetCursorScreenPos();
+					const float h = ImGuiMCP::GetFrameHeight();
+					const float x = at.x - kStep * 0.6f;
+					const auto  grey = ImGuiMCP::GetColorU32(ImGuiMCP::ImGuiCol_TextDisabled);
+					auto*       list = ImGuiMCP::GetWindowDrawList();
+					ImGuiMCP::ImDrawListManager::AddLine(list, ImGuiMCP::ImVec2{ x, at.y - h * 0.35f }, ImGuiMCP::ImVec2{ x, at.y + h * 0.5f }, grey, 1.5f);
+					ImGuiMCP::ImDrawListManager::AddLine(list, ImGuiMCP::ImVec2{ x, at.y + h * 0.5f }, ImGuiMCP::ImVec2{ at.x - 6.0f, at.y + h * 0.5f }, grey, 1.5f);
+				}
+				g_needsNote = off ? std::format("Needs \"{}\" on.", off) : std::string{};
+				if (off) {
+					ImGuiMCP::BeginDisabled(true);
+				}
+				DrawEntry(i);
+				if (std::string_view{ e.key } == "fShipSize") {
+					CameraNote(e);
+				}
+				if (off) {
+					ImGuiMCP::SameLine();
+					ImGuiMCP::TextDisabled("%s", "(off)");
+					ImGuiMCP::EndDisabled();
+				}
+				g_needsNote.clear();
+				if (parent) {
+					ImGuiMCP::Unindent(kStep);
+				}
+			}
+			ImGuiMCP::PopItemWidth();
+			// The page's notes, together at its end, one bullet each.
+			ImGuiMCP::Spacing();
+			ImGuiMCP::Separator();
+			auto note = [](const char* a_text) {
+				ImGuiMCP::Bullet();
+				ImGuiMCP::SameLine();
+				ImGuiMCP::PushTextWrapPos(0.0f);
+				ImGuiMCP::TextDisabled("%s", a_text);
+				ImGuiMCP::PopTextWrapPos();
+			};
+			note("Changes apply at once, from the next frame.");
+			note("Changes go to PlanetsNotBalls_user.ini (with Mod Organizer, in its overwrite folder). Every setting is explained in PlanetsNotBalls.ini (Data\\SFSE\\Plugins), which also has [GameIniWhileFlying]: the game's own INI settings, changed only while you fly.");
+			if (std::string_view{ a_page } == "Testing") {
+				note("Planets vs your ship sets the difference in scale; Your ship on screen sets how big your ship is within it. A bigger ship with the same difference means a narrower lens: planets grow too, and you see less around the ship.");
+			}
+			if (!g_status.empty()) {
+				ImGuiMCP::TextDisabled("%s", g_status.c_str());
+			}
+		}
+
+		void __stdcall DrawGeneral() { DrawPage("General"); }
+		void __stdcall DrawTesting() { DrawPage("Testing"); }
+	}
+
+	void Register()
+	{
+		if (!SFSEMenuFramework::IsInstalled()) {
+			REX::INFO("Settings page: SFSE Menu Framework isn't installed; the INI is the only way to change settings");
+			return;
+		}
+		ReadAll();
+		SFSEMenuFramework::SetSection("Planets, not Balls");
+		SFSEMenuFramework::AddSectionItem("General", &DrawGeneral);
+		SFSEMenuFramework::AddSectionItem("Testing", &DrawTesting);
+		REX::INFO("Settings page: added to SFSE Menu Framework ({} settings)", kCount);
+	}
+}

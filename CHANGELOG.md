@@ -1,6 +1,21 @@
 # Changelog
 
-## 0.1.0 - unreleased
+## 0.2.0 - 2026-11-30
+
+### Added
+- F1 settings page (SFSE Menu Framework, optional), styled as Cinematic Conversation Camera SF's:
+  General (the mod's master switch) and Testing (every option as switches and sliders, with
+  default buttons, tooltips and what each view's numbers come to in camera terms).
+- The INI is read again within half a second of a change (the page's or your own).
+
+### Changed
+- Each view is now set by **Planets vs your ship** (`fPlanetScale`) and **Your ship on screen**
+  (`fShipSize`) instead of camera distance and lens zoom. The lens narrows by the two multiplied,
+  so a bigger ship keeps the same difference in scale.
+- Flight: planets x4, your ship 80% (was x4 and 50%). Far travel: x3 and 80% (was x3 and 50%).
+  0.1's `fCameraDistance` and `fLensZoom` keys are no longer read.
+
+## 0.1.0 - 2026-11-30
 
 First test build.
 
