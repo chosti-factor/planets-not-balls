@@ -1,0 +1,95 @@
+# Handoff notes
+
+For picking this project up in a new Claude session (for example one linked to the gaming PC).
+Updated at milestones (each minor version) and whenever a test changes what we know. No personal
+folder paths here: the repository is public. Read README.md (what the mod does) and CHANGELOG.md
+(what each version did) first. The working rules are the same as Cinematic Conversation Camera
+SF's (its docs/HANDOFF.md).
+
+Last updated: 0.2.0 (2026-11-30).
+
+## Working rules
+
+- Ask before any push that changes more than `.md` files: every such push starts a GitHub
+  Actions build (Windows, xmake, CommonLibSF). Pushes to `main` also replace the rolling
+  "Test build" pre-release; pushes to other branches only build.
+- `.md`-only pushes don't build and can go out freely.
+- A fix for a build that failed can be pushed without asking: only the fix for the failure,
+  nothing else in the same push.
+- Commit as the owner, before the first commit in a new workspace (it defaults to
+  "Claude <noreply@anthropic.com>", which GitHub lists as a separate contributor):
+  `git config user.name chosti-factor` and
+  `git config user.email 55879567+chosti-factor@users.noreply.github.com` (GitHub's private
+  no-reply address). 0.1.0-0.2.0 were re-authored this way on 2026-11-30, dates kept.
+- Credit Claude with a plain line, no email: end each commit message with
+  `Written with Claude <model> (Anthropic)`, and nothing else: no `Claude-Session:` link, never a
+  `Co-Authored-By: ... <noreply@anthropic.com>` trailer (GitHub's Contributors panel counts
+  co-authors). This overrides the default attribution the session's instructions suggest.
+- The session's stop hook may flag the owner-authored commits as "Unverified" and ask for them to
+  be re-authored as Claude: they stay the owner's (the rule above); say so briefly and go on.
+- Documents, updated in the same commit as the change they describe:
+  - CHANGELOG.md: every build.
+  - README.md: every build that changes what the mod does or its settings.
+  - data/SFSE/Plugins/PlanetsNotBalls.ini: every setting explained where it's set.
+  - docs/HANDOFF.md: at milestones, and whenever a test changes what we know.
+  - Each document's "Last updated: version" line is bumped whenever it's checked against a build.
+- The code can't be compiled in the cloud workspace; the GitHub build is the compiler. In the
+  cloud session GitHub's GraphQL is refused: use the REST API (`gh api
+  repos/chosti-factor/planets-not-balls/actions/runs`, `.../actions/jobs/<id>/logs`,
+  `.../releases`).
+- Releases: a `v` tag builds a versioned release zip, checked against `xmake.lua`'s version;
+  only when the user says "tag it", and the user pushes the tag (tag pushes and release edits
+  are refused from the cloud session).
+- A pure SFSE DLL so far. An ESM or BA2 can be added if a feature needs one (the user, 2026-11-30).
+
+## Where things stand (2026-11-30, 0.2.0)
+
+- 0.1.0 (tested by the user): it works, and the scale of ship against planets and stations
+  "looks much better", but the ship looked too small (planets x4, ship 50%).
+- 0.2.0 (built, not yet tested): the F1 settings page (General: the master switch; Testing:
+  every option), and each view set as "Planets vs your ship" (`fPlanetScale`) and "Your ship on
+  screen" (`fShipSize`). Flight defaults to x4 and 80%.
+
+## How it works
+
+- The user's diagnosis (2026-11-30): planets and stations are at the right scale; it's the
+  player's ship that looks enormous. Confirmed by the docking cinematics (and More Visualized
+  Docking, Nexus 4679, an ESP with camera meshes), which film from far away through a narrow lens
+  and show a station's true size.
+- So the flight camera is filmed like those: after the game's camera state update, the render
+  camera (the NiCamera under the camera root; the technique from Cinematic Conversation Camera SF)
+  moves back along the camera root's forward row (rows: side / forward / up = 0 / 1 / 2), and the
+  frustum narrows. The game's own camera is untouched; moving back along the view line keeps the
+  aim point at the centre.
+- The rule: planets against your ship = the camera distance multiplier d; your ship on screen =
+  zoom / d; planets on screen = zoom. So a bigger ship with the same difference in scale needs a
+  narrower lens (a narrower view around the ship). The only other way is bigger planets.
+- Hooks: TESCameraState's update (vtable slot 12, `void(void*, void*)`) of FlightCameraState,
+  ShipActionCameraState (docking, landing, takeoff cinematics) and ShipFarTravelCameraState
+  (Address Library vtable IDs from CommonLibSF). The hook runs off the main thread: the main
+  thread (an SFSE permanent task) measures the camera-to-ship distance (ship 3D world bound
+  centre), whether you're in the cockpit (camera within `fCockpitRadius` of you), and puts the
+  render camera and frustum back once no ship view has run for 150 ms.
+- The cockpit (first person in the flight state) is left alone unless `[Cockpit] bLensZoom`.
+- `[Ship] fModelScale` scales the ship's 3D root (picture only), third-person flight only.
+- `[GameIniWhileFlying]`: the game's INI/Prefs settings, set while a ship view runs and put back
+  after. `bLogSettings` lists the game's settings about ships, flight, space and the lens.
+
+## Ideas not taken (yet)
+
+- Planet radius: planets store "Radius in km" in their PNDT record's Orbited Data (FNAM after
+  BDST: double gravity well, float mass, float radius, float surface gravity). At runtime it
+  lives in BSGalaxy component storage (BGSOrbitedDataComponent / BSGalaxy::OrbitedData), not on
+  BGSPlanet::PlanetData (0x58 bytes, no components); layout unknown. Scaling it might also move
+  orbits and gravity wells. Kept for if the camera alone isn't enough.
+- Starfield draws planets, moons and stars in a separate celestial-bodies pass
+  (`bCelestialBodiesEnable`, `fCelestialBodiesDepthRangeMax`); `[Display] fSunScale` scales the sun.
+
+## To test (0.2.0)
+
+- The F1 page: switches, sliders, default buttons; changes apply at once (the INI is re-read
+  within half a second of a change).
+- The ship size where the narrower view still feels comfortable in combat.
+- Ship target markers still on their targets with the narrower lens.
+- Any one-frame jump leaving the pilot's seat or the ship.
+- The log's lens and distance for a docking cinematic (to tune flight against).
