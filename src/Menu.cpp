@@ -87,7 +87,7 @@ namespace PNB::Menu
 				"Off: the zoom narrows the game's third-person ship lens setting while you fly (the usual way). On: the zoom is put on the lens the game hands its camera each frame instead, at the same three places Cinematic Conversation Camera SF uses for conversations. Try it if the zoom does nothing. Whether those places run during flight isn't known yet: every 5 seconds while you fly, the log says how many times each one ran (\"Experimental zoom x4.00, the last 5 s: ...\")." },
 
 			{ "Testing", "Log", "Debug", "bShowMessages", "On-screen messages", Kind::kBool, 0, 1, nullptr,
-				"A notification of what the mod is doing whenever it changes: the view, zoom and planets vs your ship, and how much turning and sensitivity are slowed, e.g. \"flight - zoom x4.0, planets x4.0 | turning x0.25 | sensitivity x0.25\"." },
+				"A notification of what the mod is doing whenever it changes: the view, zoom and planets vs your ship, and how much turning and sensitivity are slowed, e.g. \"flight - zoom x4.0, planets x4.0\", then \"Turning: x0.25 - max turn rate 0.375 (game 1.5), ...\" and \"Sensitivity: x0.25 - mouse 0.00488 (game 0.0195), ...\"." },
 			{ "Testing", "Log", "Debug", "bLogCamera", "Log ship cameras", Kind::kBool, 0, 1, nullptr,
 				"Each ship view's camera distance and lens in PlanetsNotBalls.log (Documents\\My Games\\Starfield\\SFSE\\Logs), every 5 seconds while it lasts." },
 			{ "Testing", "Log", "Debug", "bLogSettings", "Log the game's settings at start", Kind::kBool, 0, 1, nullptr,

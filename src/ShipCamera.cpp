@@ -643,6 +643,42 @@ namespace PNB::ShipCamera
 			}
 		}
 
+		// A setting's short name for the messages.
+		std::string ShortName(const std::string& a_key)
+		{
+			static const std::pair<std::string_view, std::string_view> names[] = {
+				{ "fSpaceshipMaxAngularVelocityScale", "max turn rate" },
+				{ "fMaxDesiredRotationDeltaDeg:Spaceship", "turn step" },
+				{ "fMouseHeadingSensitivity:Controls", "mouse" },
+				{ "fGamepadHeadingSensitivity:Controls", "controller" },
+				{ "fShipReticleMovementSensitivity:Controls", "reticle" },
+				{ "fLookSpeedYaw:Controls", "look yaw" },
+				{ "fLookSpeedPitch:Controls", "look pitch" },
+			};
+			for (const auto& [key, name] : names) {
+				if (a_key == key) {
+					return std::string{ name };
+				}
+			}
+			std::string name = a_key.substr(0, a_key.find(':'));
+			return name.size() > 1 && name[0] == 'f' ? name.substr(1) : name;
+		}
+
+		// "x0.25 - mouse 0.0049 (game 0.0195), controller 0.178 (game 0.711)" or "the game's".
+		std::string FollowText(const FollowGroup& g)
+		{
+			if (!g.active) {
+				return "the game's";
+			}
+			std::string text = std::format("x{:.2f} -", g.factor);
+			bool        first = true;
+			for (const auto& s : g.list) {
+				text += std::format("{} {} {:.3g} (game {:.3g})", first ? "" : ",", ShortName(s.key), s.setting->GetValue<float>(0.0f), s.original);
+				first = false;
+			}
+			return text;
+		}
+
 		void UpdateMessage(bool a_show, bool a_lensView, int a_view, bool a_combat, float a_targetZoom)
 		{
 			static std::string       shown;
@@ -674,13 +710,17 @@ namespace PNB::ShipCamera
 			} else {
 				text = std::format("Planets, not Balls: {}{} - zoom x{:.1f}, planets x{:.1f}", view, a_combat ? " in combat" : "", zoom, planets);
 			}
-			text += g_turning.active ? std::format(" | turning x{:.2f}", g_turning.factor) : std::string{ " | turning: the game's" };
-			text += g_sensitivity.active ? std::format(" | sensitivity x{:.2f}", g_sensitivity.factor) : std::string{ " | sensitivity: the game's" };
-			if (text != shown) {
-				shown = text;
+			// 0.2.5: each setting's value in use and the game's own, in three notifications (one
+			// line is too long for the notification area).
+			const std::string turning = std::format("Turning: {}", FollowText(g_turning));
+			const std::string sensitivity = std::format("Sensitivity: {}", FollowText(g_sensitivity));
+			if (text + turning + sensitivity != shown) {
+				shown = text + turning + sensitivity;
 				lastShown = now;
-				ShowMessage(text);
-				REX::INFO("On screen: {}", text);
+				for (const std::string* line : std::array<const std::string*, 3>{ &text, &turning, &sensitivity }) {
+					ShowMessage(*line);
+					REX::INFO("On screen: {}", *line);
+				}
 			}
 		}
 
