@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4 - 2026-12-01 (test build)
+
+### Added
+- **Turning follows zoom** (`[Turning] fFollowZoom`, F1 > Testing, 100%): outside combat, while
+  zooming, your ship turns slower by the zoom, so turns sweep across the screen at the game's usual
+  speed. Combat turning and its perks are never touched. Put back when you leave the pilot's seat or
+  open the pause menu. The log says "Turning follows the zoom: ..." and "Turning x0.25 at zoom ...".
+
 ## 0.2.3 - 2026-11-30 (test build)
 
 ### Fixed

@@ -386,6 +386,12 @@ namespace PNB::ShipCamera
 
 		RE::Setting* FindGameSetting(std::string_view a_key)
 		{
+			// No section: a game setting (GMST), e.g. fSpaceshipMaxAngularVelocityScale.
+			if (a_key.find(':') == std::string_view::npos) {
+				auto*             gmst = RE::GameSettingCollection::GetSingleton();
+				const std::string key{ a_key };
+				return gmst ? gmst->GetSetting(key.c_str()) : nullptr;
+			}
 			if (auto* prefs = RE::INIPrefSettingCollection::GetSingleton()) {
 				if (auto* s = prefs->GetSetting(a_key)) {
 					return s;
@@ -539,82 +545,87 @@ namespace PNB::ShipCamera
 			}
 		}
 
-		// ---- sensitivity that follows the zoom (0.2.2) ----
-		// At zoom z the picture shows 1/z of the view, so the same stick or mouse movement sweeps
-		// across the screen z times as fast. The game's sensitivity settings named in the INI are
-		// multiplied by z^-p while zooming (p 1: your usual speed on screen), put back after.
+		// ---- settings that follow the zoom: sensitivity (0.2.2) and turning (0.2.4) ----
+		// At zoom z the picture shows 1/z of the view, so the same stick or mouse movement, and the
+		// same turn, sweeps across the screen z times as fast. The game settings named in the INI are
+		// multiplied by z^-p while active (p 1: your usual speed on screen), put back after.
 		struct ScaledSetting
 		{
 			std::string  key;
 			RE::Setting* setting{ nullptr };
 			float        original{ 0.0f };
 		};
-		std::vector<ScaledSetting> g_sensitivity;
-		bool                       g_sensitivityActive = false;
-		float                      g_sensitivityFactor = 1.0f;
-		std::vector<std::string>   g_sensitivityNames;
-		bool                       g_sensitivityLoaded = false;
+		struct FollowGroup
+		{
+			const char*                label;
+			std::vector<ScaledSetting> list;
+			bool                       active{ false };
+			float                      factor{ 1.0f };
+			float                      logged{ 1.0f };
+			Clock::time_point          nextLog{};
+			std::vector<std::string>   names;
+			bool                       loaded{ false };
+		};
+		FollowGroup g_sensitivity{ "Sensitivity" };
+		FollowGroup g_turning{ "Turning" };
 
-		void ApplySensitivity(bool a_active, float a_zoom, float a_follow, const std::vector<std::string>& a_names)
+		void ApplyFollow(FollowGroup& g, bool a_active, float a_zoom, float a_follow, const std::vector<std::string>& a_names)
 		{
 			// The list changed (the INI): put back what was changed, find the new ones.
-			if (!g_sensitivityLoaded || a_names != g_sensitivityNames) {
-				if (g_sensitivityActive) {
-					for (auto& s : g_sensitivity) {
-						if (s.setting) {
-							s.setting->SetValue<float>(s.original);
-						}
+			if (!g.loaded || a_names != g.names) {
+				if (g.active) {
+					for (auto& s : g.list) {
+						s.setting->SetValue<float>(s.original);
 					}
-					g_sensitivityActive = false;
+					g.active = false;
 				}
-				g_sensitivity.clear();
-				g_sensitivityNames = a_names;
-				g_sensitivityLoaded = true;
+				g.list.clear();
+				g.names = a_names;
+				g.loaded = true;
 				for (const auto& name : a_names) {
 					auto* setting = FindGameSetting(name);
 					if (!setting || !setting->Is<float>()) {
-						REX::WARN("[Sensitivity] {}: the game has no such number setting; skipped", name);
+						REX::WARN("[{}] {}: the game has no such number setting; skipped", g.label, name);
 						continue;
 					}
-					g_sensitivity.push_back({ name, setting, 0.0f });
+					g.list.push_back({ name, setting, 0.0f });
 				}
-				REX::INFO("Sensitivity: {} of the game's settings follow the zoom", g_sensitivity.size());
+				REX::INFO("{}: {} of the game's settings follow the zoom", g.label, g.list.size());
 			}
 			const float factor = std::clamp(std::pow(std::max(a_zoom, 1.0f), -a_follow), 0.05f, 1.0f);
-			const bool  on = a_active && factor < 0.999f;
-			if (on && !g_sensitivityActive) {
-				g_sensitivityActive = true;
+			const bool  on = a_active && factor < 0.999f && !g.list.empty();
+			if (on && !g.active) {
+				g.active = true;
 				std::string list;
-				for (auto& s : g_sensitivity) {
+				for (auto& s : g.list) {
 					s.original = s.setting->GetValue<float>(1.0f);
-					list += std::format("{}{} {:.2f}", list.empty() ? "" : ", ", s.key, s.original);
+					list += std::format("{}{} {:.4g}", list.empty() ? "" : ", ", s.key, s.original);
 				}
-				g_sensitivityFactor = 0.0f;
-				REX::INFO("Sensitivity follows the zoom: {}", list.empty() ? std::string{ "no settings found" } : list);
+				g.factor = 0.0f;
+				g.logged = 1.0f;
+				REX::INFO("{} follows the zoom: {}", g.label, list);
 			}
-			if (on && std::abs(factor - g_sensitivityFactor) > 0.002f) {
-				g_sensitivityFactor = factor;
-				for (auto& s : g_sensitivity) {
+			if (on && std::abs(factor - g.factor) > 0.002f) {
+				g.factor = factor;
+				for (auto& s : g.list) {
 					s.setting->SetValue<float>(s.original * factor);
 				}
-				static float logged = 1.0f;
-				static auto  nextLog = std::chrono::steady_clock::now();
-				if (std::abs(factor - logged) > 0.05f && std::chrono::steady_clock::now() >= nextLog) {
-					logged = factor;
-					nextLog = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+				if (std::abs(factor - g.logged) > 0.05f && Clock::now() >= g.nextLog) {
+					g.logged = factor;
+					g.nextLog = Clock::now() + 2s;
 					std::string list;
-					for (auto& s : g_sensitivity) {
+					for (auto& s : g.list) {
 						list += std::format("{}{} {:.4g}", list.empty() ? "" : ", ", s.key, s.setting->GetValue<float>(0.0f));
 					}
-					REX::INFO("Sensitivity x{:.2f} at zoom x{:.2f}: {}", factor, a_zoom, list);
+					REX::INFO("{} x{:.2f} at zoom x{:.2f}: {}", g.label, factor, a_zoom, list);
 				}
-			} else if (!on && g_sensitivityActive) {
-				for (auto& s : g_sensitivity) {
+			} else if (!on && g.active) {
+				for (auto& s : g.list) {
 					s.setting->SetValue<float>(s.original);
 				}
-				g_sensitivityActive = false;
-				g_sensitivityFactor = 1.0f;
-				REX::INFO("Sensitivity back to the game's");
+				g.active = false;
+				g.factor = 1.0f;
+				REX::INFO("{} back to the game's", g.label);
 			}
 		}
 
@@ -833,7 +844,10 @@ namespace PNB::ShipCamera
 		g_setFovZoom.store(zooming && s.zoomThroughSetFov ? zoom : 1.0f, std::memory_order_relaxed);
 		// Some of these are the player's own settings (StarfieldPrefs.ini). The game writes them when
 		// a settings page closes, so they are put back whenever the pause or main menu is open.
-		ApplySensitivity(zooming && !SettingsMenuOpen(), zoom, s.sensitivityFollowsZoom, s.sensitivitySettings);
+		const bool menu = SettingsMenuOpen();
+		ApplyFollow(g_sensitivity, zooming && !menu, zoom, s.sensitivityFollowsZoom, s.sensitivitySettings);
+		// Turning: never in combat (combat turning and its perks stay the game's).
+		ApplyFollow(g_turning, zooming && !menu && !g_inCombat.load(std::memory_order_relaxed), zoom, s.turningFollowsZoom, s.turningSettings);
 
 		// The experimental route's report, every 5 seconds while it's zooming: which of the three
 		// calls ran, and the lens asked and given.

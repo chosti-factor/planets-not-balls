@@ -4,6 +4,7 @@
 # Usage: python3 detailmask.py <in.mat> <out.mat> [mask] [scaleX] [scaleY]
 #        python3 detailmask.py --color <texture> <in.mat> <out.mat>   (also swap the planet's colour map:
 #        an unmistakable check that the game reads the loose file at all)
+#        --color-near: only the near material; the far LOD keeps the planet's own map
 import json, sys
 import crc
 
@@ -58,7 +59,7 @@ def apply(j, mask=MASK, sx='40', sy='80'):
     return uv, changed
 
 
-def swap_color(j, texture):
+def swap_color(j, texture, near_only=False):
     # The terrain colour map, and the same file wherever else it's named (the far LOD material).
     old = None
     for o in j['Objects']:
@@ -78,6 +79,8 @@ def swap_color(j, texture):
             o.setdefault('Components', []).append(
                 {'Data': {'FileName': old}, 'Index': 0, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2})
     for o in j['Objects']:
+        if near_only and o.get('Parent') in terrain_ids:
+            continue   # the far LOD keeps the planet's own map
         for c in o.get('Components', []):
             if c['Type'] == 'BSMaterial::MRTextureFile' and c['Data'].get('FileName', '').lower() == old.lower():
                 c['Data']['FileName'] = texture
@@ -87,12 +90,14 @@ def swap_color(j, texture):
 
 if __name__ == '__main__':
     color = None
-    if sys.argv[1] == '--color':
+    near_only = False
+    if sys.argv[1] in ('--color', '--color-near'):
+        near_only = sys.argv[1] == '--color-near'
         color = sys.argv[2]
         del sys.argv[1:3]
     j = json.load(open(sys.argv[1]))
     if color:
-        print('colour map', swap_color(j, color), '->', color)
+        print('colour map', swap_color(j, color, near_only), '->', color, '(near LOD only)' if near_only else '')
     args = sys.argv[3:]
     uv, changed = apply(j, *args)
     open(sys.argv[2], 'w', newline='\n').write(json.dumps(j, indent=2))

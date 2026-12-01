@@ -60,6 +60,10 @@ namespace PNB
 		// sensitivity), and put back after.
 		float                    sensitivityFollowsZoom{ 1.0f };
 		std::vector<std::string> sensitivitySettings;
+		// Turning (0.2.4): outside combat, while zooming, the ship's turn-rate settings are slowed by
+		// the zoom the same way, so turns sweep across the screen at the game's usual speed.
+		float                    turningFollowsZoom{ 1.0f };
+		std::vector<std::string> turningSettings;
 
 		// Experimental (0.2.1): the zoom put on the lens the game hands its camera's set-FOV, at the
 		// three places that call it, instead of through the game's ship lens setting.

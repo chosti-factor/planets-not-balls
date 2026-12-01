@@ -179,23 +179,30 @@ namespace PNB
 
 		ReadInto(L"Experimental", L"bZoomThroughSetFov", zoomThroughSetFov);
 
+		auto readList = [&](const wchar_t* a_section, std::vector<std::string>& a_out) {
+			a_out.clear();
+			if (const auto list = Read(a_section, L"sSettings")) {
+				std::string text = Narrow(*list);
+				for (std::size_t at = 0; at <= text.size();) {
+					auto next = text.find(',', at);
+					if (next == std::string::npos) {
+						next = text.size();
+					}
+					if (auto name = Trim(text.substr(at, next - at)); !name.empty()) {
+						a_out.push_back(std::move(name));
+					}
+					at = next + 1;
+				}
+			}
+		};
 		float followPercent = 100.0f;
 		ReadInto(L"Sensitivity", L"fFollowZoom", followPercent, 0.0f, 100.0f);
 		sensitivityFollowsZoom = followPercent / 100.0f;
-		sensitivitySettings.clear();
-		if (const auto list = Read(L"Sensitivity", L"sSettings")) {
-			std::string text = Narrow(*list);
-			for (std::size_t at = 0; at <= text.size();) {
-				auto next = text.find(',', at);
-				if (next == std::string::npos) {
-					next = text.size();
-				}
-				if (auto name = Trim(text.substr(at, next - at)); !name.empty()) {
-					sensitivitySettings.push_back(std::move(name));
-				}
-				at = next + 1;
-			}
-		}
+		readList(L"Sensitivity", sensitivitySettings);
+		float turningPercent = 100.0f;
+		ReadInto(L"Turning", L"fFollowZoom", turningPercent, 0.0f, 100.0f);
+		turningFollowsZoom = turningPercent / 100.0f;
+		readList(L"Turning", turningSettings);
 
 		ReadInto(L"Debug", L"bLogSettings", logSettings);
 		ReadInto(L"Debug", L"bLogCamera", logCamera);
@@ -210,6 +217,7 @@ namespace PNB
 				ViewName(static_cast<View>(i)), v.enabled ? "on" : "off", v.zoom, v.planetScale, v.Distance(), 100.0f * v.ShipOnScreen(), v.zoom);
 		}
 		REX::INFO("  sensitivity follows the zoom {:.0f}% ({} setting(s))", sensitivityFollowsZoom * 100.0f, sensitivitySettings.size());
+		REX::INFO("  turning follows the zoom outside combat {:.0f}% ({} setting(s))", turningFollowsZoom * 100.0f, turningSettings.size());
 		REX::INFO("  in combat: {} - zoom x{:.2f}, planets x{:.2f}", combat.enabled ? "its own camera" : "the flight camera", combat.zoom, combat.planetScale);
 		REX::INFO("  ship model scale x{:.2f}; {} game INI override(s) while flying; zoom through {}", shipModelScale, gameIni.size(),
 			zoomThroughSetFov ? "the game's set-FOV (experimental)" : "the game's ship lens setting");

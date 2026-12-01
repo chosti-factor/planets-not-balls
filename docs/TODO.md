@@ -43,6 +43,35 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.4
+
+Sensitivity in 0.2.3: the log shows your mouse value cut to a quarter (0.0195 to 0.0048 at x4) and
+the game reads it live (82469 multiplies by it), but steering felt the same: the speed on screen is
+the ship's own turn rate times the zoom. The user chose: slow the turn rate outside combat.
+1. Outside combat at x4: turns should sweep across the screen about as fast as the game's camera
+   does without the mod. Log: `Turning follows the zoom: fSpaceshipMaxAngularVelocityScale 1.5, ...`
+   then `Turning x0.25 at zoom x4.0x: ...`.
+2. If turning still feels the same: the turn rate is worked out once (not every frame); next step is
+   to find where and refresh it.
+3. Combat: `Turning back to the game's` when combat starts; turning as the game has it.
+4. With both sliders at 100% steering may feel heavy (mouse slowed too): try Sensitivity at 0%.
+
+Glitches reported in the 0.2.3 test, waiting on a clip and a check with the mod switched off:
+- The camera doesn't come back to normal after a grav jump (log: the game's camera 1,830-1,900 m
+  from the ship for a while after the jump, usual 59 m).
+- After the landing sequence the camera goes very wide on the ground (log: landing cinematic at
+  10.8 m pulled the usual distance down to 11 m; the mod gave the camera back 4 s later).
+
+## Planet detail: which version is on screen in space
+
+Third round: Jemison wears Mars's colour map in the near material only; the far LOD (`_VeryLow`)
+keeps Jemison's own. The second round (Mars in both) came out very red, so the game reads loose
+`.mat` files for planets.
+1. Red from orbit: the near (four-layer) material is what you see; the detail mask is just too
+   faint or too fine, and can be made stronger.
+2. Jemison's own colours from orbit, red only when very close: space shows the far one-layer
+   version; the detail has to go into that one.
+
 ## Test planet detail, option 1 (second round)
 
 First round (2026-11-30): no visible change on Jemison or Codos. The mod was enabled and loose files

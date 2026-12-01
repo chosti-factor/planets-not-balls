@@ -103,6 +103,16 @@ Last updated: 0.2.2 (2026-11-30).
   fGamepadHeadingSensitivity:Controls (0.7112; range 0.4445-1.5556), plus the reticle and
   fLookSpeedYaw/Pitch:Controls (1.0). Prefs are saved by the game when a settings page closes, so
   they are put back while PauseMenu, SettingsMenu or MainMenu is open (UI::IsMenuOpen).
+  0.2.3 test: the values did drop (log), but steering felt the same. The game reads
+  fMouseHeadingSensitivity live (82469+0x22a: x *= fMouseHeadingXScale * sensitivity / ...), so
+  sensitivity works; what the user sees is the ship's turn rate magnified by the zoom.
+- Turning (0.2.4, the user's choice, outside combat only): `[Turning] sSettings` are slowed the same
+  way. A name without a section is a GMST (GameSettingCollection). fSpaceshipMaxAngularVelocityScale
+  (GMST, 1.5) is read by 119888 (via TESObjectREFR vfunc 0xBC, wrapper 82092), which multiplies the
+  ship's SpaceshipMaxAngular{X,Y,Z}Velocity AVs by it and stores the result at +0xB4/+0xD0/+0xEC of a
+  movement struct. Whether that runs every frame is not known yet; if turning doesn't change, find
+  the trigger (two callers of slot 0xBC: 49383+0xC2, 100615+0xCB). The GMST is global: other ships
+  turn slower too while it's active. fMaxDesiredRotationDeltaDeg:Spaceship (13) is a guess.
 - Easing (0.2.2): the hook keeps the pull-back and zoom it's at and moves them towards the target
   exponentially (95% in fEaseSeconds); the main thread's lens follows the hook's zoom (g_zoomNow).
 - The cockpit (first person in the flight state; the camera ~19 m from the ship's origin) is left

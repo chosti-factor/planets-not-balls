@@ -10,6 +10,7 @@
 #include "REL/THook.h"
 #include "RE/IDs_VTABLE.h"
 
+#include "RE/G/GameSettingCollection.h"
 #include "RE/I/INIPrefSettingCollection.h"
 #include "RE/I/INISettingCollection.h"
 #include "RE/N/NiAVObject.h"

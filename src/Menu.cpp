@@ -53,6 +53,9 @@ namespace PNB::Menu
 			{ "Testing", "Sensitivity", "Sensitivity", "fFollowZoom", "Sensitivity follows zoom", Kind::kFloat, 0.0f, 100.0f, "%.0f%%",
 				"At zoom x4 the picture shows a quarter of the view, so the same stick or mouse movement sweeps across the screen four times as fast. 100%: steering and free look are slowed by the zoom, so the screen moves at your usual speed. 0%: the game's sensitivity. In between: partly. Your settings are put back when you leave the pilot's seat. The game's settings it changes are listed in the INI ([Sensitivity] sSettings)." },
 
+			{ "Testing", "Sensitivity", "Turning", "fFollowZoom", "Turning follows zoom (not in combat)", Kind::kFloat, 0.0f, 100.0f, "%.0f%%",
+				"The zoom makes your ship's turns sweep across the screen faster, as many times as it zooms. Outside combat, 100%: your ship turns slower by the zoom, so turns look like the game's on screen. 0%: the game's turn rate. Combat turning (and its perks) is never touched. Put back when you leave the pilot's seat. The game's settings it changes are in the INI ([Turning] sSettings)." },
+
 			{ "Testing", "In combat", "Combat", "bEnabled", "Own camera in combat", Kind::kBool, 0, 1, nullptr,
 				"In combat, flight (and far travel) ease over to the zoom and planets below, and back when the fight is over. They're the game's own framing by default, so combat plays as the game has it. Off: the flight camera stays as it is in combat." },
 			{ "Testing", "In combat", "Combat", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
