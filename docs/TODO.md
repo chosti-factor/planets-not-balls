@@ -43,6 +43,20 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test planet detail, option 1
+
+Install: MO2 mod "PlanetsNotBalls - Detail Test" (loose `Materials\Layered\LayeredMaterials\HoudiniPlanets\`
+HoudiniPlanet_Jemison.mat and HoudiniPlanet_Codos.mat). Turn it on and off between game launches to compare.
+
+1. Jemison from orbit, lit side, zoomed in: the land should show fine blotchy breakup in its lighting
+   (bumps and shine) where it used to look smooth. Oceans and coastlines unchanged.
+2. Codos (moon of Akila, Cheyenne): same check.
+3. Any planet not in the test: unchanged.
+4. If nothing changes at all: loose `.mat` overrides don't reach planets in game; next try is a BA2.
+5. If the pattern is too big, too small or too strong: the size is the `BSMaterial::Scale` 40/80 near
+   the end of each file (larger = finer).
+6. Jupiter: not in this test (one-layer material, nothing to blend).
+
 ## Tested
 
 - [x] 0.2.1 (2026-11-30): "works much better"; all five test points passed (the zoom, the
