@@ -10,7 +10,7 @@ namespace PNB
 
 		std::optional<std::wstring> ReadRaw(const wchar_t* a_path, const wchar_t* a_section, const wchar_t* a_key)
 		{
-			wchar_t buffer[256]{};
+			wchar_t buffer[1024]{};
 			constexpr auto kMissing = L"\x01";
 			::GetPrivateProfileStringW(a_section, a_key, kMissing, buffer, static_cast<DWORD>(std::size(buffer)), a_path);
 			if (std::wstring_view{ buffer } == kMissing) {
@@ -179,6 +179,24 @@ namespace PNB
 
 		ReadInto(L"Experimental", L"bZoomThroughSetFov", zoomThroughSetFov);
 
+		float followPercent = 100.0f;
+		ReadInto(L"Sensitivity", L"fFollowZoom", followPercent, 0.0f, 100.0f);
+		sensitivityFollowsZoom = followPercent / 100.0f;
+		sensitivitySettings.clear();
+		if (const auto list = Read(L"Sensitivity", L"sSettings")) {
+			std::string text = Narrow(*list);
+			for (std::size_t at = 0; at <= text.size();) {
+				auto next = text.find(',', at);
+				if (next == std::string::npos) {
+					next = text.size();
+				}
+				if (auto name = Trim(text.substr(at, next - at)); !name.empty()) {
+					sensitivitySettings.push_back(std::move(name));
+				}
+				at = next + 1;
+			}
+		}
+
 		ReadInto(L"Debug", L"bLogSettings", logSettings);
 		ReadInto(L"Debug", L"bLogCamera", logCamera);
 
@@ -191,6 +209,7 @@ namespace PNB
 			REX::INFO("  {}: {} - zoom x{:.2f}, planets x{:.2f} next to your ship (camera x{:.2f} as far back; your ship {:.0f}% of the game's size on screen, planets x{:.2f})",
 				ViewName(static_cast<View>(i)), v.enabled ? "on" : "off", v.zoom, v.planetScale, v.Distance(), 100.0f * v.ShipOnScreen(), v.zoom);
 		}
+		REX::INFO("  sensitivity follows the zoom {:.0f}% ({} setting(s))", sensitivityFollowsZoom * 100.0f, sensitivitySettings.size());
 		REX::INFO("  in combat: {} - zoom x{:.2f}, planets x{:.2f}", combat.enabled ? "its own camera" : "the flight camera", combat.zoom, combat.planetScale);
 		REX::INFO("  ship model scale x{:.2f}; {} game INI override(s) while flying; zoom through {}", shipModelScale, gameIni.size(),
 			zoomThroughSetFov ? "the game's set-FOV (experimental)" : "the game's ship lens setting");

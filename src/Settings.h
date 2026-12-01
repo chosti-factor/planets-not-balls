@@ -55,6 +55,12 @@ namespace PNB
 
 		std::vector<GameIniOverride> gameIni;
 
+		// Sensitivity (0.2.2): while zooming, the game's sensitivity settings in sensitivitySettings
+		// are multiplied by zoom^-followZoom (1: the screen moves at your usual speed; 0: the game's
+		// sensitivity), and put back after.
+		float                    sensitivityFollowsZoom{ 1.0f };
+		std::vector<std::string> sensitivitySettings;
+
 		// Experimental (0.2.1): the zoom put on the lens the game hands its camera's set-FOV, at the
 		// three places that call it, instead of through the game's ship lens setting.
 		bool zoomThroughSetFov{ false };

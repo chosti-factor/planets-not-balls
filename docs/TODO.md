@@ -34,6 +34,12 @@ Last updated: 0.2.2 (2026-11-30).
       it ends. Log: `You're in combat`, `Combat: easing to zoom x1.00, planets x1.00`, then `You're
       out of combat`, `Out of combat: easing to zoom ...`. If combat never shows in the log, the
       player isn't flagged in combat during ship fights: another check is needed.
+- [ ] Sensitivity follows zoom at 100%, mouse and controller: steering and free look at about your
+      usual speed on screen. Log: `Sensitivity: 2 of the game's settings follow the zoom`,
+      `Sensitivity follows the zoom: fShipReticleMovementSensitivity:Controls 1.00, ...`, and
+      `Sensitivity back to the game's` on leaving. If free look or the controller is still too fast,
+      pick the settings for them from the start-up list (look, heading, gamepad, mouse) and add them
+      to `sSettings`. Settings > Controls shows your usual values after.
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
@@ -45,7 +51,7 @@ Last updated: 0.2.2 (2026-11-30).
       degrees at x4.76, where most of the session was flown (planets x4). The experimental route
       wasn't needed; its second hook (113316 +0x1FD) didn't install (not an E8 call there: likely
       Cinematic Conversation Camera SF's hook in another form). Asked for: camera sensitivity at
-      high zoom (pending: controller or mouse, ship steering or free look?); a combat camera at the
+      high zoom (both controller and mouse too fast, the mouse more; steering and free look both: 0.2.2); a combat camera at the
       game's framing (0.2.2; the ship's turning in combat, and the perks that tune it, stay
       untouched, the user's call); planet textures too low-res up close (the user has a high-res
       pack: exploring detail layers).
@@ -69,10 +75,6 @@ Last updated: 0.2.2 (2026-11-30).
 
 ## Next
 
-- [ ] Camera sensitivity that follows the zoom (a slider, 0-100%, default to be tested): the game's
-      `fShipReticleMovementSensitivity:Controls` (Prefs, 1.0) and/or `fHeadingFlightSensitivity:Controls`
-      (INI, 1.3), scaled while zooming and put back after, as the lens. Waiting on: controller or
-      mouse, and which movement felt too fast.
 - [ ] Planet detail layers: research (see HANDOFF).
 
 - [ ] Tune the flight defaults from the 0.2.0 test and the cinematics' logged numbers (a style

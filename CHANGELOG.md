@@ -8,6 +8,12 @@
   framing by default (x1 and x1), so combat plays as the game has it. The log says "You're in
   combat" and "Combat: easing to zoom ...".
 
+- **Sensitivity follows zoom** (`[Sensitivity] fFollowZoom`, F1 > Testing, 100%): while zooming,
+  the game's sensitivity settings are slowed by the zoom, so steering and free look move across
+  the screen at your usual speed; put back when you leave the pilot's seat. The settings it changes
+  are listed in `sSettings` (ship reticle and flight heading so far). The log lists the game's
+  sensitivity, look and heading settings at start, to find the free-look and controller ones.
+
 ### Changed
 - The camera eases smoothly between numbers (between the flight and combat cameras, and as the
   settings change), where it used to start each view again from the game's framing.

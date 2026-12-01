@@ -92,6 +92,12 @@ Last updated: 0.2.2 (2026-11-30).
 - Combat (0.2.2): the player's Actor::IsInCombat (vtable +0xB58 in 1.16.244, from CCC SF) on the
   main thread each frame while a ship view runs; flight and far travel ease to `[Combat]` (x1/x1
   default). The ship's turning in combat is left alone (the user: key for combat, perks manage it).
+- Sensitivity (0.2.2): while zooming, the game settings in `[Sensitivity] sSettings` (name:Section,
+  number settings) are multiplied by zoom^-p (p = fFollowZoom/100) and put back after, like the
+  lens. Known: Prefs fShipReticleMovementSensitivity:Controls (1.0; range 0.01-1.5) and INI
+  fHeadingFlightSensitivity:Controls (1.3). The free-look and controller ones still to be found
+  in the start-up settings list (now also matching sensitiv/heading/look/pitch/yaw/gamepad/mouse).
+  The user: both controller and mouse too fast at high zoom, the mouse more; steering and free look.
 - Easing (0.2.2): the hook keeps the pull-back and zoom it's at and moves them towards the target
   exponentially (95% in fEaseSeconds); the main thread's lens follows the hook's zoom (g_zoomNow).
 - The cockpit (first person in the flight state; the camera ~19 m from the ship's origin) is left
