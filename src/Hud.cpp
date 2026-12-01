@@ -1,0 +1,497 @@
+#include "Hud.h"
+
+namespace PNB::Hud
+{
+	namespace
+	{
+		using Value = RE::Scaleform::GFx::Value;
+		using MovieRoot = RE::Scaleform::GFx::ASMovieRootBase;
+		using Clock = std::chrono::steady_clock;
+
+		constexpr const char* kMenu = "HUDMessagesMenu";
+		constexpr const char* kFieldName = "pnbStatus";
+
+		// ---- Address Library check ----
+		// CommonLibSF's Scaleform value functions are looked up by Address Library ID on first use,
+		// and a missing ID ends the game with an error box. Check them first.
+		struct IddbPeek : REL::IDDB
+		{
+			static bool Has(std::uint64_t a_id)
+			{
+				const auto* db = static_cast<const IddbPeek*>(REL::IDDB::GetSingleton());
+				if (!db) {
+					return false;
+				}
+				const auto v5 = db->get_id2offset<std::uint32_t>();
+				if (!v5.empty()) {
+					return a_id < v5.size() && v5[a_id] != 0;
+				}
+				const auto v0 = db->get_id2offset<REL::IDDB::MAPPING>();
+				const auto it = std::lower_bound(v0.begin(), v0.end(), a_id, [](const REL::IDDB::MAPPING& a_m, std::uint64_t a_v) { return a_m.id < a_v; });
+				return it != v0.end() && it->id == a_id && it->offset != 0;
+			}
+		};
+
+		int  g_ready = 0;  // 0 unchecked, 1 yes, -1 no
+		bool g_broken = false;
+		bool g_fault = false;
+		const char* g_faultWhat = "";
+		int  g_faults = 0;
+
+		bool CheckReady()
+		{
+			if (g_ready != 0) {
+				return g_ready > 0;
+			}
+			// ObjectAddRef, ObjectRelease, HasMember, GetMember, SetMember, Invoke; the movie and
+			// AS3 movie root vtables, to recognise the objects before using them.
+			constexpr std::array<std::uint64_t, 8> ids{ 169745, 169746, 169747, 169748, 169749, 169750, 303817, 305584 };
+			for (const auto id : ids) {
+				if (!IddbPeek::Has(id)) {
+					REX::WARN("HUD: Address Library has no entry {}; the status stays in notifications", id);
+					g_ready = -1;
+					return false;
+				}
+			}
+			g_ready = 1;
+			return true;
+		}
+
+		// ---- Fault-guarded Scaleform calls (no objects with destructors in these) ----
+		bool SafeGetVariable(MovieRoot* a_root, Value* a_out, const char* a_path)
+		{
+			if (g_fault) {
+				return false;
+			}
+			__try {
+				return a_root->GetVariable(a_out, a_path);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_fault = true;
+				g_faultWhat = "GetVariable";
+				return false;
+			}
+		}
+
+		bool SafeCreateObject(MovieRoot* a_root, Value* a_out, const char* a_class, const Value* a_args, std::uint32_t a_count)
+		{
+			if (g_fault) {
+				return false;
+			}
+			__try {
+				a_root->CreateObject(a_out, a_class, a_args, a_count);
+				return a_out->IsObject();
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_fault = true;
+				g_faultWhat = "CreateObject";
+				return false;
+			}
+		}
+
+		bool SafeGet(const Value* a_obj, const char* a_name, Value* a_out)
+		{
+			if (g_fault) {
+				return false;
+			}
+			__try {
+				return a_obj->IsObject() && a_obj->GetMember(a_name, a_out);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_fault = true;
+				g_faultWhat = "GetMember";
+				return false;
+			}
+		}
+
+		bool SafeSet(Value* a_obj, const char* a_name, const Value* a_value)
+		{
+			if (g_fault) {
+				return false;
+			}
+			__try {
+				return a_obj->IsObject() && a_obj->SetMember(a_name, *a_value);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_fault = true;
+				g_faultWhat = "SetMember";
+				return false;
+			}
+		}
+
+		bool SafeInvoke(Value* a_obj, const char* a_name, Value* a_result, const Value* a_args, std::size_t a_count)
+		{
+			if (g_fault) {
+				return false;
+			}
+			__try {
+				return a_obj->IsObject() && a_obj->Invoke(a_name, a_result, a_args, a_count);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_fault = true;
+				g_faultWhat = "Invoke";
+				return false;
+			}
+		}
+
+		bool VtableIs(const void* a_object, std::uint64_t a_id)
+		{
+			std::uintptr_t vtable = 0;
+			__try {
+				vtable = *static_cast<const std::uintptr_t*>(a_object);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+			return vtable == REL::ID(a_id).address();
+		}
+
+		double Number(const Value& a_v, double a_default)
+		{
+			switch (a_v.GetType()) {
+			case Value::ValueType::kNumber:
+				return a_v.GetNumber();
+			case Value::ValueType::kInt:
+				return a_v.GetInt();
+			case Value::ValueType::kUInt:
+				return a_v.GetUInt();
+			default:
+				return a_default;
+			}
+		}
+
+		double Member(const Value& a_obj, const char* a_name, double a_default)
+		{
+			Value v;
+			return SafeGet(&a_obj, a_name, &v) ? Number(v, a_default) : a_default;
+		}
+
+		std::string StringMember(const Value& a_obj, const char* a_name)
+		{
+			Value v;
+			if (!SafeGet(&a_obj, a_name, &v) || !v.IsString()) {
+				return {};
+			}
+			const char* s = v.GetString();
+			return s ? std::string{ s } : std::string{};
+		}
+
+		// ---- The menu's movie, once it has been the same movie for half a second ----
+		// (a new movie may still be built on another thread; calling into it then broke
+		// Scaleform's state in CCC SF's tests).
+		const void*       g_movieSeen = nullptr;
+		Clock::time_point g_movieSince{};
+
+		struct MovieRef
+		{
+			RE::Scaleform::Ptr<RE::Scaleform::GFx::Movie> movie;
+			MovieRoot*                                    root{ nullptr };
+		};
+
+		std::optional<MovieRef> OpenMovie(const char* a_menu)
+		{
+			auto* ui = RE::UI::GetSingleton();
+			if (!ui) {
+				return std::nullopt;
+			}
+			const RE::BSFixedString name{ a_menu };
+			if (!ui->IsMenuOpen(name)) {
+				if (std::strcmp(a_menu, kMenu) == 0) {
+					g_movieSeen = nullptr;
+				}
+				return std::nullopt;
+			}
+			MovieRef ref;
+			ref.movie = ui->GetMenuMovie(name);
+			auto* movie = ref.movie.get();
+			if (std::strcmp(a_menu, kMenu) == 0) {
+				const auto now = Clock::now();
+				if (movie != g_movieSeen) {
+					g_movieSeen = movie;
+					g_movieSince = now;
+				}
+				if (!movie || now - g_movieSince < 500ms) {
+					return std::nullopt;
+				}
+			}
+			if (!movie || !VtableIs(movie, 303817)) {
+				return std::nullopt;
+			}
+			ref.root = movie->asMovieRoot.get();
+			if (!ref.root || !VtableIs(ref.root, 305584)) {
+				return std::nullopt;
+			}
+			return ref;
+		}
+
+		bool RootObject(MovieRoot* a_root, Value& a_out)
+		{
+			static std::string chosen;
+			if (!chosen.empty()) {
+				return SafeGetVariable(a_root, &a_out, chosen.c_str()) && a_out.IsDisplayObject();
+			}
+			for (const char* path : { "root", "root1", "_root", "stage.getChildAt(0)" }) {
+				Value v;
+				if (SafeGetVariable(a_root, &v, path) && v.IsDisplayObject()) {
+					chosen = path;
+					a_out = v;
+					return true;
+				}
+			}
+			return false;
+		}
+
+		std::string Lower(std::string a_text)
+		{
+			for (auto& c : a_text) {
+				c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+			}
+			return a_text;
+		}
+
+		// A text field under a_obj whose text contains a_needle (lower case).
+		bool FindTextField(const Value& a_obj, const std::string& a_needle, const std::string& a_path, int a_depth, int& a_visited, Value& a_out, std::string& a_found)
+		{
+			if (++a_visited > 800 || a_depth > 12) {
+				return false;
+			}
+			const std::string text = StringMember(a_obj, "text");
+			if (!text.empty() && Lower(text).find(a_needle) != std::string::npos) {
+				Value probe;
+				if (SafeGet(&a_obj, "textWidth", &probe)) {
+					a_out = a_obj;
+					a_found = a_path;
+					return true;
+				}
+			}
+			const int children = static_cast<int>(Member(a_obj, "numChildren", 0.0));
+			for (int i = 0; i < children; ++i) {
+				Value index{ static_cast<std::int32_t>(i) };
+				Value child;
+				if (!SafeInvoke(const_cast<Value*>(&a_obj), "getChildAt", &child, &index, 1) || !child.IsDisplayObject()) {
+					continue;
+				}
+				const std::string name = StringMember(child, "name");
+				if (FindTextField(child, a_needle, a_path + "." + (name.empty() ? std::format("[{}]", i) : name), a_depth + 1, a_visited, a_out, a_found)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		struct State
+		{
+			enum class Look
+			{
+				kUnknown,
+				kProbing,
+				kKnown,
+				kNone
+			} look{ Look::kUnknown };
+			std::string probe;
+			float       probeAge{ 0.0f };
+			float       sinceSearch{ 1.0f };
+			std::string font;
+			double      size{ 20.0 };
+			std::uint32_t color{ 0xFFFFFF };
+			bool        bold{ false };
+			double      spacing{ 0.0 };
+			bool        embed{ true };
+			Value       filters;
+			bool        haveFilters{ false };
+
+			std::string wanted;  // lines joined
+			std::string shown;
+			float       alpha{ 0.0f };
+		} g;
+
+		bool ReadLook(Value& a_field)
+		{
+			Value format;
+			if (!SafeInvoke(&a_field, "getTextFormat", &format, nullptr, 0) || !format.IsObject()) {
+				return false;
+			}
+			const auto font = StringMember(format, "font");
+			if (font.empty()) {
+				return false;
+			}
+			g.font = font;
+			g.size = Member(format, "size", g.size);
+			g.color = static_cast<std::uint32_t>(Member(format, "color", 0xFFFFFF));
+			g.spacing = Member(format, "letterSpacing", 0.0);
+			Value bold, embed;
+			g.bold = SafeGet(&format, "bold", &bold) && bold.IsBoolean() && bold.GetBoolean();
+			g.embed = SafeGet(&a_field, "embedFonts", &embed) && embed.IsBoolean() ? embed.GetBoolean() : true;
+			Value filters;
+			if (SafeGet(&a_field, "filters", &filters) && filters.IsArray()) {
+				g.filters = filters;
+				g.haveFilters = true;
+			}
+			g.look = State::Look::kKnown;
+			REX::INFO("HUD: the status on screen takes the notifications' look: font '{}', size {:.0f}, colour {:06X}{}", g.font, g.size, g.color, g.bold ? ", bold" : "");
+			return true;
+		}
+
+		void Learn(MovieRoot* a_root, Value& a_top, float a_delta)
+		{
+			g.probeAge += a_delta;
+			g.sinceSearch += a_delta;
+			if (g.sinceSearch < 0.1f && g.probeAge <= 3.0f) {
+				return;
+			}
+			g.sinceSearch = 0.0f;
+			Value       field;
+			int         visited = 0;
+			std::string path;
+			const auto  needle = Lower(g.probe.substr(0, 24));
+			bool        found = FindTextField(a_top, needle, kMenu, 0, visited, field, path);
+			if (!found) {
+				if (const auto hud = OpenMovie("HUDMenu")) {
+					Value hudTop;
+					int   more = 0;
+					found = RootObject(hud->root, hudTop) && FindTextField(hudTop, needle, "HUDMenu", 0, more, field, path);
+					visited += more;
+				}
+			}
+			if (found) {
+				REX::INFO("HUD: the game's notification is {}", path);
+				if (!ReadLook(field)) {
+					g.look = State::Look::kNone;
+					REX::WARN("HUD: couldn't read the notification's font; the status stays in notifications");
+				}
+			} else if (g.probeAge > 3.0f) {
+				g.look = State::Look::kNone;
+				REX::WARN("HUD: couldn't find the notification '{}' ({} elements searched); the status stays in notifications", g.probe.substr(0, 40), visited);
+			}
+		}
+
+		void Draw(MovieRoot* a_root, Value& a_top, float a_delta)
+		{
+			Value      field;
+			const Value fieldName{ kFieldName };
+			const bool have = SafeInvoke(&a_top, "getChildByName", &field, &fieldName, 1) && field.IsDisplayObject();
+			if (!have) {
+				if (g.wanted.empty()) {
+					return;
+				}
+				if (!SafeCreateObject(a_root, &field, "flash.text.TextField", nullptr, 0)) {
+					return;
+				}
+				const Value no{ false };
+				const Value yes{ true };
+				const Value embed{ g.embed };
+				const Value autoSize{ "left" };
+				SafeSet(&field, "name", &fieldName);
+				SafeSet(&field, "selectable", &no);
+				SafeSet(&field, "mouseEnabled", &no);
+				SafeSet(&field, "multiline", &yes);
+				SafeSet(&field, "wordWrap", &no);
+				SafeSet(&field, "embedFonts", &embed);
+				SafeSet(&field, "autoSize", &autoSize);
+				if (g.haveFilters) {
+					SafeSet(&field, "filters", &g.filters);
+				}
+				if (!SafeInvoke(&a_top, "addChild", nullptr, &field, 1)) {
+					return;
+				}
+				g.shown.clear();
+			}
+			double width = 1920.0;
+			Value  stage;
+			if (SafeGet(&a_top, "stage", &stage) && stage.IsObject()) {
+				width = Member(stage, "stageWidth", width);
+			}
+			if (!g.wanted.empty() && g.wanted != g.shown) {
+				g.shown = g.wanted;
+				// The notifications' size, a little smaller: three lines in a corner.
+				const Value args[4]{ Value{ g.font.c_str() }, Value{ (std::max)(12.0, g.size * 0.8) }, Value{ g.color }, Value{ g.bold } };
+				Value       format;
+				if (SafeCreateObject(a_root, &format, "flash.text.TextFormat", args, 4)) {
+					if (g.spacing != 0.0) {
+						const Value spacing{ g.spacing };
+						SafeSet(&format, "letterSpacing", &spacing);
+					}
+					const Value right{ "right" };
+					SafeSet(&format, "align", &right);
+					SafeSet(&field, "defaultTextFormat", &format);
+					const Value text{ g.shown.c_str() };
+					SafeSet(&field, "text", &text);
+					SafeInvoke(&field, "setTextFormat", nullptr, &format, 1);
+				}
+			}
+			const float target = g.wanted.empty() ? 0.0f : 1.0f;
+			const float step = a_delta / (target > g.alpha ? 0.2f : 0.5f);
+			g.alpha = g.alpha < target ? (std::min)(target, g.alpha + step) : (std::max)(target, g.alpha - step);
+			// Top right, in screen pixels turned into the movie's own coordinates.
+			const double textWidth = Member(field, "width", 600.0);
+			double       x = width - 60.0 - textWidth, y = 24.0;
+			{
+				const Value args[2]{ Value{ x }, Value{ y } };
+				Value       point, local;
+				if (SafeCreateObject(a_root, &point, "flash.geom.Point", args, 2) && SafeInvoke(&a_top, "globalToLocal", &local, &point, 1) && local.IsObject()) {
+					x = Member(local, "x", x);
+					y = Member(local, "y", y);
+				}
+			}
+			const Value vx{ x }, vy{ y }, va{ static_cast<double>(g.alpha) }, vv{ g.alpha > 0.001f };
+			SafeSet(&field, "x", &vx);
+			SafeSet(&field, "y", &vy);
+			SafeSet(&field, "alpha", &va);
+			SafeSet(&field, "visible", &vv);
+		}
+	}
+
+	void SetStatus(const std::vector<std::string>& a_lines)
+	{
+		std::string text;
+		for (const auto& line : a_lines) {
+			if (!line.empty()) {
+				text += (text.empty() ? "" : "\n") + line;
+			}
+		}
+		g.wanted = std::move(text);
+	}
+
+	bool CanShow()
+	{
+		return g.look == State::Look::kKnown && !g_broken && g_ready > 0;
+	}
+
+	bool Probe(const std::string& a_text)
+	{
+		if (g_broken || g.look == State::Look::kKnown || g.look == State::Look::kNone || !CheckReady()) {
+			return false;
+		}
+		if (g.look == State::Look::kUnknown) {
+			g.look = State::Look::kProbing;
+			g.probe = a_text;
+			g.probeAge = 0.0f;
+			g.sinceSearch = 1.0f;
+		}
+		return true;
+	}
+
+	void Update(float a_delta)
+	{
+		if (g_broken || g_ready <= 0) {
+			return;
+		}
+		const bool probing = g.look == State::Look::kProbing;
+		if (!probing && !(g.look == State::Look::kKnown && (!g.wanted.empty() || g.alpha > 0.0f))) {
+			return;
+		}
+		if (const auto ref = OpenMovie(kMenu)) {
+			Value top;
+			if (RootObject(ref->root, top)) {
+				if (probing) {
+					Learn(ref->root, top, a_delta);
+				} else {
+					Draw(ref->root, top, a_delta);
+				}
+			}
+		}
+		if (g_fault) {
+			g_fault = false;
+			g_movieSeen = nullptr;
+			++g_faults;
+			REX::WARN("HUD: a Scaleform call ({}) failed ({} of 3){}", g_faultWhat, g_faults, g_faults >= 3 ? "; the status stays in notifications for this session" : "");
+			if (g_faults >= 3) {
+				g_broken = true;
+			}
+		}
+	}
+}

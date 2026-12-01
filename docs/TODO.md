@@ -45,11 +45,12 @@ Last updated: 0.2.2 (2026-11-30).
 
 ## Test 0.2.5
 
-1. On-screen messages: entering third-person flight, after the zoom settles, three notifications:
-   "Planets, not Balls: flight - zoom x4.0, planets x4.0", "Turning: x0.25 - max turn rate 0.375 (game
-   1.5), turn step 3.25 (game 13)", "Sensitivity: x0.25 - mouse 0.00488 (game 0.0195), ...". Combat:
-   "flight in combat - the game's camera", "Turning: the game's". Changing a slider in F1: new ones.
-   Log: "On screen: ...".
+1. On-screen messages, only in third-person flight: the first time, three game notifications
+   ("Planets, not Balls: flight - zoom x4.0, planets x4.0", "Turning: x0.25 - max turn rate 0.375
+   [1.5], turn step 3.25 [13]", "Sensitivity: x0.25 - mouse 0.00488 [0.0195], ..."); after that the
+   three lines stay in the top-right corner (Keep them on screen), updating as the zoom eases. Gone in
+   the cockpit, menus, on foot. Log: "HUD: the game's notification is ...", "HUD: the status on
+   screen takes the notifications' look: font ...", "On screen: ..." per change.
 2. Grav jump with Seamless Grav Jumps: right after the jump the ship may look small for a while (the
    game's camera sits ~148 m back instead of ~51 m, clip 2026-12-01 01-34-02), but no smaller than
    the game's own view makes it; the log's "usually" distance stays near 51 m.

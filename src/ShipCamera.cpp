@@ -1,5 +1,7 @@
 #include "ShipCamera.h"
 
+#include "Hud.h"
+
 // How it works
 // ------------
 // In third-person flight the game's camera sits a few ship-lengths behind your ship with a wide
@@ -664,7 +666,7 @@ namespace PNB::ShipCamera
 			return name.size() > 1 && name[0] == 'f' ? name.substr(1) : name;
 		}
 
-		// "x0.25 - mouse 0.0049 (game 0.0195), controller 0.178 (game 0.711)" or "the game's".
+		// "x0.25 - mouse 0.00488 [0.0195], controller 0.178 [0.711]" (in use [the game's]) or "the game's".
 		std::string FollowText(const FollowGroup& g)
 		{
 			if (!g.active) {
@@ -673,13 +675,13 @@ namespace PNB::ShipCamera
 			std::string text = std::format("x{:.2f} -", g.factor);
 			bool        first = true;
 			for (const auto& s : g.list) {
-				text += std::format("{} {} {:.3g} (game {:.3g})", first ? "" : ",", ShortName(s.key), s.setting->GetValue<float>(0.0f), s.original);
+				text += std::format("{} {} {:.3g} [{:.3g}]", first ? "" : ",", ShortName(s.key), s.setting->GetValue<float>(0.0f), s.original);
 				first = false;
 			}
 			return text;
 		}
 
-		void UpdateMessage(bool a_show, bool a_lensView, int a_view, bool a_combat, float a_targetZoom)
+		void UpdateMessage(bool a_show, bool a_stay, bool a_lensView, int a_view, bool a_combat, float a_targetZoom)
 		{
 			static std::string       shown;
 			static Clock::time_point settledSince{};
@@ -687,11 +689,27 @@ namespace PNB::ShipCamera
 			static Clock::time_point lastShown{};
 			if (!a_show || !a_lensView) {
 				settling = false;
+				Hud::SetStatus({});
 				return;
 			}
 			const float zoom = g_zoomNow.load(std::memory_order_relaxed);
 			const float planets = g_distanceNow.load(std::memory_order_relaxed);
 			const auto  now = Clock::now();
+			const char* view = a_view == static_cast<int>(View::kFarTravel) ? "far travel" : "flight";
+			std::string text;
+			if (zoom < 1.01f && planets < 1.01f) {
+				text = std::format("Planets, not Balls: {}{} - the game's camera", view, a_combat ? " in combat" : "");
+			} else {
+				text = std::format("Planets, not Balls: {}{} - zoom x{:.1f}, planets x{:.1f}", view, a_combat ? " in combat" : "", zoom, planets);
+			}
+			// 0.2.5: each setting's value in use and [the game's own].
+			const std::string turning = std::format("Turning: {}", FollowText(g_turning));
+			const std::string sensitivity = std::format("Sensitivity: {}", FollowText(g_sensitivity));
+			// Kept on screen (bMessagesStay): live, as the values ease.
+			const bool stay = a_stay && Hud::CanShow();
+			Hud::SetStatus(stay ? std::vector<std::string>{ text, turning, sensitivity } : std::vector<std::string>{});
+
+			// The log, and the notifications: once the zoom has settled, when something changed.
 			if (std::abs(zoom - a_targetZoom) > 0.02f * a_targetZoom) {
 				settling = false;
 				return;
@@ -703,23 +721,18 @@ namespace PNB::ShipCamera
 			if (now - settledSince < 500ms || now - lastShown < 3s) {
 				return;
 			}
-			const char* view = a_view == static_cast<int>(View::kFarTravel) ? "far travel" : "flight";
-			std::string text;
-			if (zoom < 1.01f && planets < 1.01f) {
-				text = std::format("Planets, not Balls: {}{} - the game's camera", view, a_combat ? " in combat" : "");
-			} else {
-				text = std::format("Planets, not Balls: {}{} - zoom x{:.1f}, planets x{:.1f}", view, a_combat ? " in combat" : "", zoom, planets);
-			}
-			// 0.2.5: each setting's value in use and the game's own, in three notifications (one
-			// line is too long for the notification area).
-			const std::string turning = std::format("Turning: {}", FollowText(g_turning));
-			const std::string sensitivity = std::format("Sensitivity: {}", FollowText(g_sensitivity));
 			if (text + turning + sensitivity != shown) {
 				shown = text + turning + sensitivity;
 				lastShown = now;
 				for (const std::string* line : std::array<const std::string*, 3>{ &text, &turning, &sensitivity }) {
-					ShowMessage(*line);
 					REX::INFO("On screen: {}", *line);
+					if (!stay) {
+						ShowMessage(*line);
+					}
+				}
+				// The first notification teaches the status its look (then it stays on screen).
+				if (!stay && a_stay) {
+					Hud::Probe(text);
 				}
 			}
 		}
@@ -951,7 +964,13 @@ namespace PNB::ShipCamera
 			const bool combat = g_inCombat.load(std::memory_order_relaxed) && s.combat.enabled;
 			const auto& vs = s.views[std::clamp(activeView, 0, 2)];
 			const float targetZoom = !s.enabled || !vs.enabled ? 1.0f : combat ? s.combat.Zoom() : vs.Zoom();
-			UpdateMessage(s.showMessages && !menu, lensView, activeView, combat, targetZoom);
+			// Only while you fly: third-person flight (not the cockpit, far travel, cinematics or menus).
+			const bool flying = lensView && activeView == static_cast<int>(View::kFlight);
+			UpdateMessage(s.showMessages && !menu, s.messagesStay, flying, activeView, combat, targetZoom);
+			static auto lastHud = Clock::now();
+			const auto  nowHud = Clock::now();
+			Hud::Update(std::clamp(std::chrono::duration<float>(nowHud - lastHud).count(), 0.0f, 0.1f));
+			lastHud = nowHud;
 		}
 
 		// The experimental route's report, every 5 seconds while it's zooming: which of the three

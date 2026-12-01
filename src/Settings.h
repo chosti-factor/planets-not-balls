@@ -72,6 +72,7 @@ namespace PNB
 		bool logSettings{ true };
 		bool logCamera{ true };
 		bool showMessages{ true };  // 0.2.5: on-screen messages (zoom, turning, sensitivity)
+		bool messagesStay{ true };  // 0.2.5: ... kept on screen while flying, not as notifications
 
 		static Settings& Get();
 		void             Load();

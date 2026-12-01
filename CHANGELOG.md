@@ -3,13 +3,14 @@
 ## 0.2.5 - 2026-12-01 (test build)
 
 ### Added
-- **On-screen messages** (`[Debug] bShowMessages`, F1 > Testing > Log, on in test builds): a game
-  notification whenever what the mod does changes, once the zoom has settled: "Planets, not Balls:
-  flight - zoom x4.0, planets x4.0", then turning and sensitivity with each setting's value in use
-  and the game's own, e.g. "Turning: x0.25 - max turn rate 0.375 (game 1.5), turn step 3.25 (game
-  13)" and "Sensitivity: x0.25 - mouse 0.00488 (game 0.0195), controller 0.178 (game 0.711), ...".
-  In combat: "flight in combat - the game's camera" and "Turning: the game's". The log has each one
-  as "On screen: ...".
+- **On-screen messages** (`[Debug] bShowMessages`, F1 > Testing > Log, on in test builds): only
+  while you fly (third-person flight), what the mod is doing: "Planets, not Balls: flight - zoom
+  x4.0, planets x4.0", "Turning: x0.25 - max turn rate 0.375 [1.5], turn step 3.25 [13]" and
+  "Sensitivity: x0.25 - mouse 0.00488 [0.0195], controller 0.178 [0.711], ..." (each value in use,
+  [the game's own]). In combat: "flight in combat - the game's camera" and "Turning: the game's".
+  **Keep them on screen** (`bMessagesStay`, on): the three lines stay in the top-right corner, updated
+  live, in the look of the game's notifications (the first goes out as a notification to learn that
+  look); off: a notification each time something changes. The log has each change as "On screen: ...".
 
 ### Fixed
 - After a grav jump (Seamless Grav Jumps) your ship could stay tiny: the game's camera sat about
