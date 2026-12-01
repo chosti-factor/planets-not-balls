@@ -5,6 +5,7 @@
 #        python3 detailmask.py --color <texture> <in.mat> <out.mat>   (also swap the planet's colour map:
 #        an unmistakable check that the game reads the loose file at all)
 #        --color-near: only the near material; the far LOD keeps the planet's own map
+#        python3 detailmask.py --layer2 <normal texture> <in.mat> <out.mat> [scaleX] [scaleY]   (option 2)
 import json, sys
 import crc
 
@@ -59,6 +60,32 @@ def apply(j, mask=MASK, sx='40', sy='80'):
     return uv, changed
 
 
+def detail_layer(j, texture, sx='40', sy='80', hint='Tiling'):
+    """Option 2: the second terrain layer's normal map becomes a tiling detail normal on a Wrap UV
+    stream. Blender 1 adds that layer's normals over the whole planet (blank white mask, intensity
+    0.6, ParamBool 4 additive normals), so the detail covers every biome; the layer's own
+    planet-wide normal map (rock_10 on Jemison) is what gives way."""
+    done = []
+    for o in j['Objects']:
+        n = name_of(o)
+        if n.endswith('_textureset_2_terrain_secondary'):
+            comps = [c for c in o['Components'] if not (c['Type'] == 'BSMaterial::MRTextureFile' and c['Index'] == 1)
+                     and c['Type'] != 'BSMaterial::TextureResolutionSetting']
+            comps.append({'Data': {'FileName': texture}, 'Index': 1, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2})
+            comps.append({'Data': {'ResolutionHint': hint}, 'Index': 0, 'Type': 'BSMaterial::TextureResolutionSetting'})
+            o['Components'] = comps
+            done.append(n)
+        elif n.endswith('_uvstream_2_terrain_secondary'):
+            comps = [c for c in o['Components'] if c['Type'] not in ('BSMaterial::TextureAddressModeComponent', 'BSMaterial::Scale')]
+            comps.append({'Data': {'Value': {'Data': {'x': sx, 'y': sy}, 'Type': 'XMFLOAT2'}}, 'Index': 0, 'Type': 'BSMaterial::Scale'})
+            comps.append({'Data': {'Value': 'Wrap'}, 'Index': 0, 'Type': 'BSMaterial::TextureAddressModeComponent'})
+            o['Components'] = comps
+            done.append(n)
+    if len(done) != 2:
+        raise SystemExit('expected the layer 2 texture set and UV stream, found %s' % done)
+    return done
+
+
 def swap_color(j, texture, near_only=False):
     # The terrain colour map, and the same file wherever else it's named (the far LOD material).
     old = None
@@ -89,6 +116,13 @@ def swap_color(j, texture, near_only=False):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == '--layer2':
+        # --layer2 <texture> <in.mat> <out.mat> [scaleX] [scaleY]
+        texture = sys.argv[2]
+        j = json.load(open(sys.argv[3]))
+        print('option 2:', detail_layer(j, texture, *sys.argv[5:7]))
+        open(sys.argv[4], 'w', newline='\n').write(json.dumps(j, indent=2))
+        raise SystemExit
     color = None
     near_only = False
     if sys.argv[1] in ('--color', '--color-near'):

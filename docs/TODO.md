@@ -82,6 +82,23 @@ Glitches reported in the 0.2.3 test, waiting on a clip and a check with the mod 
 - After the landing sequence the camera goes very wide on the ground (log: landing cinematic at
   10.8 m pulled the usual distance down to 11 m; the mod gave the camera back 4 s later).
 
+## Planet detail, option 2: tiling detail normal (Jemison, Codos)
+
+Third round answered: Jemison was red from orbit with Mars only in the near material, so the near
+four-layer material is what's on screen. Option 1 (detail mask) only reshuffles two planet-wide
+normal maps, too little to see; dropped from the test files.
+
+Option 2: `Textures\PlanetsNotBalls\PlanetDetail01_normal.dds` (2048, BC5 SNORM like the game's
+normal maps, 12 mips, made by tools/detailnormal.py from tileable noise) replaces layer 2's
+planet-wide normal (rock_10 on Jemison), on a Wrap UV stream at 40 x 80 (the oceans' tiling normal is
+10 x 20). Blender 1 adds layer 2's normals everywhere at 0.6, so the relief covers every biome.
+1. Jemison and Codos from orbit, lit side, zoomed: fine ridges and hills in the lighting everywhere
+   on land; colours unchanged. Oceans unchanged.
+2. Seams or a visible repeat pattern: say where; the scale is `BSMaterial::Scale` 40/80 in each .mat
+   (bigger = finer), the texture can be remade with another seed or strength.
+3. Too strong or too faint: tools/detailnormal.py strength (0.45 now).
+4. Planets not in the test: unchanged.
+
 ## Planet detail: which version is on screen in space
 
 Third round: Jemison wears Mars's colour map in the near material only; the far LOD (`_VeryLow`)

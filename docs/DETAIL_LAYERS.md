@@ -86,6 +86,19 @@ Last updated: 0.2.2 (2026-11-30).
   Jupiter, Earth, Luna and Mars colour at 4K. `TerrainMapsShared` coverage is still unknown for the
   packed parts.
 
+## Option 2 test build (2026-12-01)
+
+- Rounds 2-3 of option 1 showed the game does read loose `.mat` files for planets (Mars colour map
+  on Jemison), and the near four-layer material is what's on screen from orbit.
+- Option 1 changed nothing visible: planet blenders mix only normals and roughness between layers
+  whose maps are planet-wide (TerrainMapsShared), so a finer mask adds no finer detail.
+- Option 2: layer 2's normal (terrain_secondary) becomes a tiling detail normal on a Wrap UV stream
+  (40 x 80), texture resolution hint "Tiling". Blender 1 adds it everywhere (blank_white mask,
+  intensity 0.6, ParamBool 4 additive normals). Texture: tools/detailnormal.py, spectral noise
+  (steep spectra so the slopes read as landforms; nothing bigger than a sixth of the tile, so the
+  repeat isn't obvious), BC5 SNORM ("BC5S" FourCC, as Praedy's Lava 4K's normal; vanilla's format
+  not checked directly).
+
 ## Open questions
 
 - Whether loose `.mat` overrides apply to planets in game (the option 1 test answers this).
