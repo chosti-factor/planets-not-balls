@@ -116,6 +116,31 @@ Glitches reported in the 0.2.3 test, waiting on a clip and a check with the mod 
 - After the landing sequence the camera goes very wide on the ground (log: landing cinematic at
   10.8 m pulled the usual distance down to 11 m; the mod gave the camera back 4 s later).
 
+## Planet detail per kind of world and biome (sample test)
+
+Survey of all 1,814 planet materials (tools/planetsurvey.py): 1,464 rocky worlds (4LayerStandard,
+layers terrain / terrain_secondary / surfaceA / surfaceB or Ocean), ~225 permutated gas giants,
+120 stars, named bodies (Luna, Mars, Earth, Jupiter...) on 1LayerStandard. Each layer uses a shared
+planet-wide map of one family: rock, ice or cratered (`TerrainMapsShared/<family>_NN_<thermal|mixed>`).
+Every land blender adds normals (ParamBool 4); the ocean's doesn't.
+
+tools/planetdetail.py: for layers 2-4 (not the ocean), the layer's normal becomes the tiling relief
+of its own family (PlanetDetailRock01 / Ice01 / Cratered01), each layer at its own scale
+(40x80, 29x58, 23x46, so overlapping repeats don't line up); the anti-repeat mask on those layers'
+blenders, intensities raised by 1/0.82. All 1,464 rocky worlds generate and load offline (matcheck).
+Sample in the MO2 test mod (the user's call: a sample per kind first):
+- Jemison, Codos: rock (layers 2 and 3)
+- Europa: ice on all three
+- Callisto: cratered on all three
+- Titan: cratered, ice (surface A), cratered
+- Ganymede: rock, ice, cratered
+1. Each from orbit: does the relief read as the right kind of ground? Too strong, too faint, too big
+   or small (scale per layer in SCALES, strength per texture in detailnormal.py)?
+2. Ice: the crossing ridges (lineae) might read as scratches; cratered: crater density and size.
+3. Bethesda's "ice" maps are used on worlds like Mercury and Titan too (surface A): the ice relief
+   follows Bethesda's terrain family, not the planet's temperature. Judge on Titan / Ganymede.
+4. FPS with several planets in view.
+
 ## Planet detail, option 2: tiling detail normal (Jemison, Codos)
 
 Third round answered: Jemison was red from orbit with Mars only in the near material, so the near

@@ -34,6 +34,83 @@ def height(size, seed):
     return base * 0.45 + ridge * 0.35 + hills * 0.15 + fine * 0.05
 
 
+def torus_delta(a, b, size):
+    d = (a - b) % size
+    return np.where(d > size / 2, d - size, d)
+
+
+def height_ice(size, seed):
+    """Icy worlds: gentle swells, a network of crossing ridges (lineae, like Europa's) and some
+    fracture cells. Lines run at integer slopes so they wrap around the tile."""
+    rng = np.random.default_rng(seed)
+    h = spectral(size, 4.4, rng, low=4) * 0.35
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32)
+    ridges = np.zeros((size, size), np.float32)
+    # no horizontal or vertical lines: they read as seams
+    dirs = [(1, 1), (1, -1), (2, 1), (1, 2), (2, -1), (1, -2), (3, 1), (1, 3), (3, -1), (1, -3), (3, 2), (2, 3), (3, -2), (2, -3)]
+    for _ in range(12):
+        a, b = dirs[rng.integers(len(dirs))]
+        if rng.random() < 0.5:
+            a, b = b, a
+        length = np.hypot(a, b)
+        # distance to the line a*x + b*y = c on the torus (period size/gcd along the normal)
+        period = size / length
+        c = rng.uniform(0, size)
+        t = ((a * xs + b * ys) / length - c / length) % period
+        d = np.minimum(t, period - t)
+        w = rng.uniform(4.0, 10.0)
+        ridge = np.exp(-(d / w) ** 2) - 0.6 * np.exp(-(d / (w * 0.35)) ** 2)   # double ridge
+        ridges += ridge * rng.uniform(0.3, 1.0)
+    cells = np.zeros((size, size), np.float32)
+    pts = rng.uniform(0, size, (40, 2))
+    d1 = np.full((size, size), 1e9, np.float32)
+    d2 = np.full((size, size), 1e9, np.float32)
+    for py, px in pts:
+        dd = np.hypot(torus_delta(ys, py, size), torus_delta(xs, px, size))
+        d2 = np.where(dd < d1, d1, np.minimum(d2, dd))
+        d1 = np.minimum(d1, dd)
+    cells = np.exp(-((d2 - d1) / 6.0) ** 2)
+    fine = spectral(size, 3.2, rng, low=64)
+    out = h + ridges * 0.12 + cells * 0.12 + fine * 0.03
+    return (out - out.mean()) / out.std()
+
+
+def height_cratered(size, seed):
+    """Cratered worlds: craters of all sizes (power-law, more small than large), bowl, raised rim
+    and a soft ejecta skirt, overlapping, on rolling regolith. Wraps around the tile."""
+    rng = np.random.default_rng(seed)
+    h = spectral(size, 4.0, rng, low=6) * 0.3
+    n = 2600
+    radii = np.clip(2.5 * (1 - rng.random(n)) ** (-1 / 1.4), 2.5, size / 22)   # power law, none big enough to stand out
+    centres = rng.uniform(0, size, (n, 2))
+    for (cy, cx), r in sorted(zip(centres, radii), key=lambda t: -t[1]):
+        R = int(r * 2.2) + 2
+        y0, x0 = int(cy) - R, int(cx) - R
+        ys = (np.arange(y0, y0 + 2 * R + 1) % size)
+        xs = (np.arange(x0, x0 + 2 * R + 1) % size)
+        gy, gx = np.meshgrid(np.arange(y0, y0 + 2 * R + 1) - cy, np.arange(x0, x0 + 2 * R + 1) - cx, indexing='ij')
+        # a little out of round
+        ang = np.arctan2(gy, gx)
+        q = np.hypot(gy, gx) / (r * (1 + 0.035 * np.sin(3 * ang + rng.uniform(0, 6.3)) + 0.02 * np.sin(5 * ang + rng.uniform(0, 6.3))))
+        depth = 0.25 * r ** 0.8
+        w = np.clip((q - 0.3) / 0.7, 0, 1)
+        bowl = -(1 - w * w * (3 - 2 * w)) * depth   # flat floor, walls easing into the rim (no crease)
+        rim = 0.3 * depth * np.exp(-((q - 1) / 0.28) ** 2)
+        skirt = 0.12 * depth * np.minimum(1.0, np.maximum(q, 1e-3) ** -3) * np.clip((2.1 - q) / 0.7, 0, 1)   # continuous at the rim, gone before the window's edge
+        # newer craters overwrite the floor they land in (smaller ones go last)
+        patch = h[np.ix_(ys, xs)]
+        floor = patch.mean()
+        t = np.clip((1.05 - q) / 0.45, 0, 1)
+        inner = t * t * (3 - 2 * t)   # smooth, so the old ground fades under the new rim without a crease
+        h[np.ix_(ys, xs)] = patch * (1 - inner) + floor * inner + bowl + rim + skirt
+    fine = spectral(size, 3.2, rng, low=64)
+    out = h + fine * 0.05 * h.std()
+    return (out - out.mean()) / out.std()
+
+
+KINDS = {'rock': height, 'ice': height_ice, 'cratered': height_cratered}
+
+
 def normals(h, strength):
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5
     dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5
@@ -156,13 +233,26 @@ def write_dds(path, n):
 
 def preview(path, n):
     from PIL import Image
-    light = np.array([0.5, 0.4, 0.75]); light /= np.linalg.norm(light)
+    # Light from the top left (x right, y down, z out of the surface; DirectX-style normal: G is
+    # the downward component, as Bethesda's)
+    light = np.array([-0.5, -0.4, 0.75]); light /= np.linalg.norm(light)
     shade = np.clip((n * light).sum(-1), 0, 1)
     img = (np.clip(0.15 + 0.85 * shade, 0, 1) * 255).astype(np.uint8)
     Image.fromarray(np.tile(img, (2, 2))).resize((1024, 1024)).save(path)
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == '--kind':
+        # --kind <rock|ice|cratered> <out.dds> [preview.png] [size] [seed] [strength]
+        kind = sys.argv[2]
+        size = int(sys.argv[5]) if len(sys.argv) > 5 else 2048
+        seed = int(sys.argv[6]) if len(sys.argv) > 6 else 7
+        strength = float(sys.argv[7]) if len(sys.argv) > 7 else 0.45
+        n = normals(KINDS[kind](size, seed), strength)
+        print(sys.argv[3], kind, size, 'mips', write_dds(sys.argv[3], n))
+        if len(sys.argv) > 4 and sys.argv[4] != '-':
+            preview(sys.argv[4], n)
+        raise SystemExit
     if sys.argv[1] == '--mask':
         # --mask <out.dds> [size] [seed] [floor]
         size = int(sys.argv[3]) if len(sys.argv) > 3 else 1024
