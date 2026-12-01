@@ -540,31 +540,36 @@ namespace PNB::ShipCamera
 			auto* ship = player->GetSpaceship();
 			shipRoot = Root3D(ship);
 			auto* you = Root3D(player);
+			const bool cockpit = you && Length(Sub(you->world.translate, root->world.translate)) < s.cockpitRadius;
+			g_inCockpit.store(cockpit, std::memory_order_relaxed);
 			if (shipRoot) {
+				// The ship's own origin (0.2.1: its world bound came out as 0 m, or 2,119 m during a boost,
+				// with a centre to match; the origin is steady).
 				const auto& bound = shipRoot->worldBound;
-				const auto  centre = bound.radius > 0.0f && Finite(bound.center) ? bound.center : shipRoot->world.translate;
-				const auto  toShip = Sub(centre, root->world.translate);
+				const auto  toShip = Sub(shipRoot->world.translate, root->world.translate);
 				const float distance = Length(toShip);
 				if (std::isfinite(distance)) {
 					g_shipDistance.store(distance, std::memory_order_relaxed);
 					g_shipRadius.store(bound.radius, std::memory_order_relaxed);
 				}
-				// Which way the camera root's "forward" row points: towards the ship in third person.
-				if (distance > std::max(bound.radius, 5.0f) * 1.05f) {
-					const float d = Dot(Forward(root->world.rotate), toShip);
+				// Which way the camera root's "forward" row points: towards the ship, in third-person
+				// flight only (0.2.1: in the cockpit the ship's origin is behind you, which flipped it,
+				// and back in third person the picture was pushed forward until it flipped back).
+				const bool thirdPersonFlight = !cockpit && g_activeView.load(std::memory_order_relaxed) == static_cast<int>(View::kFlight);
+				if (thirdPersonFlight && distance > 10.0f && distance < 1000.0f) {
+					const float d = Dot(Forward(root->world.rotate), toShip) / distance;
 					const float sign = g_forwardSign.load(std::memory_order_relaxed);
-					if (d * sign < 0.0f) {
+					if (d * sign < -0.5f) {
 						if (++g_signVotes >= 30) {
 							g_forwardSign.store(-sign, std::memory_order_relaxed);
 							g_signVotes = 0;
-							REX::INFO("The camera looks along its root's -row 1; pulling back that way");
+							REX::INFO("The flight camera looks along its root's {}row 1; pulling back that way", sign > 0.0f ? "-" : "+");
 						}
 					} else {
 						g_signVotes = 0;
 					}
 				}
 			}
-			g_inCockpit.store(you && Length(Sub(you->world.translate, root->world.translate)) < s.cockpitRadius, std::memory_order_relaxed);
 		}
 
 		// A ship view that ended: the camera goes back to the game before the next view draws.

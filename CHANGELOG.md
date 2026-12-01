@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1 - 2026-11-30 (test build)
+
+### Fixed
+- After the cockpit view, third-person flight could push the picture towards your ship instead of
+  away from it for about half a second: the cockpit view (where your ship's centre is behind you)
+  taught the mod the wrong way for the camera to move. Only third-person flight teaches it now.
+  The log names the direction when it changes ("The flight camera looks along its root's ...").
+- The distance from the camera to your ship is measured from the ship's own origin: its bounds
+  came out as 0 m most of the time and 2,119 m during a boost, which moved the measured centre.
+
 ## 0.2.0 - 2026-11-30
 
 ### Added
