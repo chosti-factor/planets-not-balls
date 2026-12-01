@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.7 - 2026-12-01 (test build)
+
+### Fixed (smoother changes between flight modes)
+- A short stall (a cruise arrival, a load) no longer counts as leaving the ship views: 0.2.6 gave
+  the camera back to the game during one and then eased the zoom in again from x1, a visible pop.
+  Now a view has ended only when it missed several frames in a row.
+- Your usual camera distance (what "planets vs your ship" pulls back from) is now set once the
+  game's camera has settled, and then only follows changes near it. 0.2.5's version started low
+  after loading and crept up for a minute and a half, and a grav jump or a cinematic could still
+  move it. The log says "Your usual camera distance: 61.0 m".
+- After a cruise arrival the pull-back could point forward for a moment (the camera's direction
+  was re-learned while the game's camera was 474 m away). It's now only re-learned at your usual
+  distance, over a full second.
+
 ## 0.2.6 - 2026-12-01 (test build)
 
 ### Fixed

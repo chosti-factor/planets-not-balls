@@ -366,10 +366,9 @@ namespace PNB::ShipCamera
 			const auto  pw = RootWorld(root);
 			const auto  base = Compose(pw, g_own.l0);
 			const auto  forward = Mul(Forward(pw.rotate), g_forwardSign.load(std::memory_order_relaxed));
-			float       usual = g_normalDistance.load(std::memory_order_relaxed);
-			if (!(usual > 0.0f)) {
-				usual = g_shipDistance.load(std::memory_order_relaxed);
-			}
+			// Until the usual distance is known (half a second of settled flight after a load), no
+			// pull-back (0.2.7: the camera's distance of the moment could be hundreds of metres).
+			const float usual = g_normalDistance.load(std::memory_order_relaxed);
 			RE::NiPoint3 position = base.translate;
 			if (usual > 0.0f && distanceMult != 1.0f && Finite(forward) && Length(forward) > 0.5f) {
 				position = Sub(base.translate, Mul(forward, (distanceMult - 1.0f) * usual));
@@ -922,8 +921,16 @@ namespace PNB::ShipCamera
 		auto*       root = camera ? camera->cameraRoot.get() : nullptr;
 
 		const auto now = Clock::now();
-		const auto last = Clock::time_point(Clock::duration(g_lastFrame.load(std::memory_order_relaxed)));
-		const bool shipViewRunning = now - last < 150ms;
+		const auto lastTicks = g_lastFrame.load(std::memory_order_relaxed);
+		const auto last = Clock::time_point(Clock::duration(lastTicks));
+		// 0.2.7: a ship view has ended when it missed several of these per-frame ticks, not after
+		// 150 ms alone: a hitch (a cruise arrival, a load) stops both, and 0.2.6 gave the camera
+		// back during one and then eased the zoom in again from x1 (a visible pop).
+		static std::int64_t seenTicks = 0;
+		static int          missed = 0;
+		missed = lastTicks != seenTicks ? 0 : missed + 1;
+		seenTicks = lastTicks;
+		const bool shipViewRunning = missed < 4 || now - last < 150ms;
 
 		// Your ship and the camera, measured for the camera hooks.
 		RE::NiAVObject* shipRoot = nullptr;
@@ -951,15 +958,42 @@ namespace PNB::ShipCamera
 				// 10 s; after a Seamless Grav Jumps jump the game's camera stayed at 148 m for 10 s
 				// and more, and the usual distance had followed it to 142 m: a tiny ship). Third-person
 				// flight only (0.2.5: a landing cinematic's camera at 11 m had pulled it down to 11 m).
-				if (thirdPersonFlight && std::isfinite(distance) && distance > 5.0f && distance < 1000.0f) {
-					const float usual = g_normalDistance.load(std::memory_order_relaxed);
-					g_normalDistance.store(usual <= 0.0f || distance < usual ? distance : usual + (distance - usual) * 0.0002f, std::memory_order_relaxed);
+				// 0.2.7: the usual distance is set once the game's camera has settled (half a second
+				// at 20-300 m), then follows only samples near it (0.6-1.6x), over a few seconds, so a
+				// boost, a grav jump or a cinematic doesn't move it. 0.2.5's "down at once, up over
+				// 90 s" started low as the camera eased in after loading (24 m against 61 m) and
+				// crept up for a minute and a half. Far from it for 20 s (another ship): set again.
+				const float usual = g_normalDistance.load(std::memory_order_relaxed);
+				static int   settling = 0;
+				static float outside = 0.0f;
+				bool         nearUsual = false;
+				if (thirdPersonFlight && std::isfinite(distance)) {
+					if (usual <= 0.0f) {
+						settling = distance > 20.0f && distance < 300.0f ? settling + 1 : 0;
+						if (settling >= 30) {
+							g_normalDistance.store(distance, std::memory_order_relaxed);
+							REX::INFO("Your usual camera distance: {:.1f} m", distance);
+						}
+					} else if (distance > usual * 0.6f && distance < usual * 1.6f) {
+						nearUsual = true;
+						outside = 0.0f;
+						g_normalDistance.store(usual + (distance - usual) * 0.005f, std::memory_order_relaxed);
+					} else if (distance > 20.0f && distance < 300.0f) {
+						outside += 1.0f / 60.0f;
+						if (outside > 20.0f) {
+							outside = 0.0f;
+							g_normalDistance.store(distance, std::memory_order_relaxed);
+							REX::INFO("Your usual camera distance: {:.1f} m (was {:.1f} m for 20 s and more)", distance, usual);
+						}
+					}
 				}
-				if (thirdPersonFlight && distance > 10.0f && distance < 1000.0f) {
+				// The forward row's sign: voted only at the usual distance (0.2.7: a camera 474 m off
+				// after a cruise arrival flipped it, and the picture was pushed forward), 60 frames.
+				if (thirdPersonFlight && nearUsual) {
 					const float d = Dot(Forward(root->world.rotate), toShip) / distance;
 					const float sign = g_forwardSign.load(std::memory_order_relaxed);
 					if (d * sign < -0.5f) {
-						if (++g_signVotes >= 30) {
+						if (++g_signVotes >= 60) {
 							g_forwardSign.store(-sign, std::memory_order_relaxed);
 							g_signVotes = 0;
 							REX::INFO("The flight camera looks along its root's {}row 1; pulling back that way", sign > 0.0f ? "-" : "+");

@@ -43,6 +43,21 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.7: transitions between flight modes
+
+The 0.2.6 session (Codos fine, no crash; status kept on screen; "transitions not as smooth as
+before"): the log shows
+- "Camera given back to the game (left the ship views)" in the middle of cruise mode (02:49:16,
+  02:50:29, 02:52:41), with "Taking the picture" again 5 ms later and the zoom easing in from x1.05:
+  stalls counted as leaving. Fixed: a view ends after 4 missed per-frame ticks.
+- "usually 23.8 m" against the camera's 61 m after loading (0.2.5's filter, creeping up over 90 s).
+  Fixed: set after 0.5 s settled at 20-300 m, follows only 0.6-1.6x of itself.
+- The forward sign flipped at 02:47:39 and 02:50:46, then back when the camera was 474 / 562 m off.
+  Fixed: voted only near the usual distance, 60 frames.
+1. Cruise mode in and out, cruise arrival, boost, cockpit and back, combat in and out: no pops.
+   Log: no "Camera given back" in the middle of flight; "Your usual camera distance: ~60 m" once.
+2. No "The flight camera looks along its root's -row 1" lines unless the ship really changed.
+
 ## Test 0.2.6
 
 Crash 2026-12-01 02:35 on the way to Codos (Crashlog_2026-12-01_02-35-21): access violation in the
