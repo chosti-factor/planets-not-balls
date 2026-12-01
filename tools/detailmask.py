@@ -124,7 +124,14 @@ if __name__ == '__main__':
         # Against the repeat: the detail layer's blender also takes a grunge mask at a scale that
         # doesn't line up with the detail's (7.31 x 14.62 against 40 x 80), so each repeat of the
         # relief is shown at a different strength and the pattern breaks up.
-        print('anti-repeat mask:', apply(j, MASK, '7.31', '14.62', ('_Blender1',)))
+        # 0.2.5 test, round 2: our own mask (mostly near 1, dips to 0.6) instead of the game's
+        # grunge mask, which left too many smooth areas; Blender 1's intensity 0.6 -> 0.7 so the
+        # average strength stays about the same (0.64).
+        print('anti-repeat mask:', apply(j, 'Data/Textures/PlanetsNotBalls/PlanetDetailMask01_mask.dds', '7.31', '14.62', ('_Blender1',)))
+        for o in j['Objects']:
+            if name_of(o).endswith('_Blender1'):
+                o['Components'] = [c for c in o['Components'] if not (c['Type'] == 'BSMaterial::MaterialParamFloat' and c['Index'] == 4)]
+                o['Components'].append({'Data': {'Value': '0.7'}, 'Index': 4, 'Type': 'BSMaterial::MaterialParamFloat'})
         open(sys.argv[4], 'w', newline='\n').write(json.dumps(j, indent=2))
         raise SystemExit
     color = None

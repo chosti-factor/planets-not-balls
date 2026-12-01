@@ -3,6 +3,7 @@
 # octave adds crests like eroded terrain. Written as BC5 SNORM with mipmaps, the format of the game's
 # normal maps ("BC5S"), plus a lit PNG preview.
 # Usage: python3 detailnormal.py <out.dds> [preview.png] [size] [seed] [strength]
+#        python3 detailnormal.py --mask <out.dds> [size] [seed] [floor]   (the anti-repeat mask, BC4)
 import struct, sys
 import numpy as np
 
@@ -64,6 +65,63 @@ def bc4_snorm(ch):
     return out
 
 
+def bc4_unorm(ch):
+    """ch: (H, W) int values 0..255 -> BC4 UNORM blocks (bytes)."""
+    hgt, wid = ch.shape
+    b = ch.reshape(hgt // 4, 4, wid // 4, 4).transpose(0, 2, 1, 3).reshape(-1, 16).astype(np.int32)
+    r0 = b.max(1)
+    r1 = b.min(1)
+    same = r0 == r1
+    r0 = np.where(same & (r1 < 255), r1 + 1, r0)
+    r1 = np.where(same & (r0 == r1), r1 - 1, r1)
+    k = np.arange(1, 7)
+    pal = np.concatenate([r0[:, None], r1[:, None], ((7 - k)[None, :] * r0[:, None] + k[None, :] * r1[:, None]) / 7.0], 1)
+    idx = np.abs(b[:, :, None] - pal[:, None, :]).argmin(2).astype(np.uint64)
+    bits = np.zeros(len(b), dtype=np.uint64)
+    for t in range(16):
+        bits |= idx[:, t] << np.uint64(3 * t)
+    out = np.zeros((len(b), 8), dtype=np.uint8)
+    out[:, 0] = r0.astype(np.uint8)
+    out[:, 1] = r1.astype(np.uint8)
+    for i in range(6):
+        out[:, 2 + i] = ((bits >> np.uint64(8 * i)) & np.uint64(0xFF)).astype(np.uint8)
+    return out
+
+
+def mask(size, seed, floor=0.6):
+    """A tileable blotch mask that is mostly near 1 with scattered dips down to floor: the detail
+    relief shows almost everywhere, at varying strength, so its repeat breaks up without leaving
+    many smooth areas."""
+    rng = np.random.default_rng(seed)
+    n = spectral(size, 3.4, rng, low=2) * 0.8 + spectral(size, 2.8, rng, low=8) * 0.2
+    n = (n - n.mean()) / n.std()
+    t = np.clip((n + 1.7) / 1.6, 0, 1)
+    t = t * t * (3 - 2 * t)                    # smoothstep: dips where the noise is low
+    return floor + (1.0 - floor) * t
+
+
+def write_mask_dds(path, m):
+    levels = []
+    cur = m
+    while True:
+        c = cur if cur.shape[0] >= 4 else np.tile(cur, (4 // cur.shape[0], 4 // cur.shape[0]))
+        levels.append(bc4_unorm(np.clip(np.round(c * 255), 0, 255).astype(np.int32)).tobytes())
+        if cur.shape[0] == 1:
+            break
+        s = cur.shape[0] // 2
+        cur = cur.reshape(s, 2, s, 2).mean((1, 3))
+    size = m.shape[0]
+    flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000
+    header = struct.pack('<4s7I44x', b'DDS ', 124, flags, size, size, len(levels[0]), 1, len(levels))
+    pixfmt = struct.pack('<2I4s5I', 32, 0x4, b'BC4U', 0, 0, 0, 0, 0)
+    caps = struct.pack('<5I', 0x1000 | 0x8 | 0x400000, 0, 0, 0, 0)
+    with open(path, 'wb') as f:
+        f.write(header + pixfmt + caps)
+        for lv in levels:
+            f.write(lv)
+    return len(levels)
+
+
 def bc5_level(n):
     size = n.shape[0]
     if size < 4:
@@ -105,6 +163,12 @@ def preview(path, n):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == '--mask':
+        # --mask <out.dds> [size] [seed] [floor]
+        size = int(sys.argv[3]) if len(sys.argv) > 3 else 1024
+        m = mask(size, int(sys.argv[4]) if len(sys.argv) > 4 else 11, float(sys.argv[5]) if len(sys.argv) > 5 else 0.6)
+        print(sys.argv[2], size, 'mips', write_mask_dds(sys.argv[2], m), 'below 0.7: %.0f%%' % (100 * (m < 0.7).mean()))
+        raise SystemExit
     out = sys.argv[1]
     prev = sys.argv[2] if len(sys.argv) > 2 else None
     size = int(sys.argv[3]) if len(sys.argv) > 3 else 2048
