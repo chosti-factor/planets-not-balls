@@ -75,7 +75,8 @@ Last updated: 0.2.2 (2026-11-30).
 
 ## Next
 
-- [ ] Planet detail layers: research (see HANDOFF).
+- [ ] Planet detail layers: research done (docs/DETAIL_LAYERS.md); next, a hand-made test on one
+      planet (the detail blend mask first), then decide with the user.
 
 - [ ] Tune the flight defaults from the 0.2.0 test and the cinematics' logged numbers (a style
       decision: ask before changing defaults).
