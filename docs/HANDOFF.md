@@ -4,7 +4,8 @@ For picking this project up in a new Claude session (for example one linked to t
 Updated at milestones (each minor version) and whenever a test changes what we know. No personal
 folder paths here: the repository is public. Read README.md (what the mod does) and CHANGELOG.md
 (what each version did) first. The working rules are the same as Cinematic Conversation Camera
-SF's (its docs/HANDOFF.md).
+SF's (its docs/HANDOFF.md), and are in the user's `starfield-sfse-modding` skill (load it at the
+start of a session).
 
 Last updated: 0.2.0 (2026-11-30).
 
@@ -32,6 +33,8 @@ Last updated: 0.2.0 (2026-11-30).
   - README.md: every build that changes what the mod does or its settings.
   - data/SFSE/Plugins/PlanetsNotBalls.ini: every setting explained where it's set.
   - docs/HANDOFF.md: at milestones, and whenever a test changes what we know.
+  - docs/TODO.md: what to test in each build and what the log should say for each item; ticked
+    as items are done.
   - Each document's "Last updated: version" line is bumped whenever it's checked against a build.
 - The code can't be compiled in the cloud workspace; the GitHub build is the compiler. In the
   cloud session GitHub's GraphQL is refused: use the REST API (`gh api
@@ -85,11 +88,6 @@ Last updated: 0.2.0 (2026-11-30).
 - Starfield draws planets, moons and stars in a separate celestial-bodies pass
   (`bCelestialBodiesEnable`, `fCelestialBodiesDepthRangeMax`); `[Display] fSunScale` scales the sun.
 
-## To test (0.2.0)
+## To test
 
-- The F1 page: switches, sliders, default buttons; changes apply at once (the INI is re-read
-  within half a second of a change).
-- The ship size where the narrower view still feels comfortable in combat.
-- Ship target markers still on their targets with the narrower lens.
-- Any one-frame jump leaving the pilot's seat or the ship.
-- The log's lens and distance for a docking cinematic (to tune flight against).
+See docs/TODO.md.
