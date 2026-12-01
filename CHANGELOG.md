@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3 - 2026-11-30 (test build)
+
+### Fixed
+- **Sensitivity follows zoom** now slows the settings that steer the ship: your mouse and controller
+  ship heading sensitivity (Settings > Controls), the ship reticle and the look speed (free look).
+  0.2.2 changed two other settings that turned out to make no noticeable difference. Your values are
+  put back while the pause or main menu is open, so the game never saves the slowed ones. The log
+  says "Sensitivity x0.21 at zoom x4.76: ..." with the values in use.
+
 ## 0.2.2 - 2026-11-30 (test build)
 
 ### Added

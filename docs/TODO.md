@@ -43,19 +43,31 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
-## Test planet detail, option 1
+## Test planet detail, option 1 (second round)
 
-Install: MO2 mod "PlanetsNotBalls - Detail Test" (loose `Materials\Layered\LayeredMaterials\HoudiniPlanets\`
-HoudiniPlanet_Jemison.mat and HoudiniPlanet_Codos.mat). Turn it on and off between game launches to compare.
+First round (2026-11-30): no visible change on Jemison or Codos. The mod was enabled and loose files
+are on (sResourceDataDirsFinal empty, bInvalidateOlderFiles=1), so either the game doesn't read loose
+`.mat` files for planets, or what's on screen in space is the far LOD (`_VeryLow`, one layer, no
+blenders), which inherits its textures from the database's copy.
 
-1. Jemison from orbit, lit side, zoomed in: the land should show fine blotchy breakup in its lighting
-   (bumps and shine) where it used to look smooth. Oceans and coastlines unchanged.
-2. Codos (moon of Akila, Cheyenne): same check.
-3. Any planet not in the test: unchanged.
-4. If nothing changes at all: loose `.mat` overrides don't reach planets in game; next try is a BA2.
-5. If the pattern is too big, too small or too strong: the size is the `BSMaterial::Scale` 40/80 near
-   the end of each file (larger = finer).
-6. Jupiter: not in this test (one-layer material, nothing to blend).
+Second round: Jemison also wears Mars's colour map, written into both the near and the far LOD.
+1. Jemison red like Mars from far away and up close: the game reads loose `.mat` for planets; the
+   detail mask then needs the near material on screen (check how close it switches).
+2. Red only up close: the far LOD is what you see from space; the detail has to go there.
+3. Jemison unchanged: loose `.mat` files don't reach planets; next try is a BA2 with an ESM.
+4. Codos: unchanged file (detail only), for comparison.
+
+## Test 0.2.3 sensitivity
+
+The 0.2.2 settings (ship reticle, flight heading) changed but you felt no difference. 0.2.3 slows your
+own Settings values instead: fMouseHeadingSensitivity, fGamepadHeadingSensitivity, plus the reticle and
+fLookSpeedYaw/Pitch (free look). They're put back while the pause or main menu is open.
+1. Steering at x4: mouse and controller should feel close to normal on screen.
+   Log: `Sensitivity x0.21 at zoom x4.76: fMouseHeadingSensitivity:Controls 0.0041, ...`
+2. Free look: same.
+3. Open the pause menu while flying, then Settings > Controls: your usual values (0.0195, 0.7112).
+   Log: `Sensitivity back to the game's` when the menu opens.
+4. If one of them is too slow now (applied twice), take it out of `[Sensitivity] sSettings`.
 
 ## Tested
 

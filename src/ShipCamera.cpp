@@ -597,6 +597,17 @@ namespace PNB::ShipCamera
 				for (auto& s : g_sensitivity) {
 					s.setting->SetValue<float>(s.original * factor);
 				}
+				static float logged = 1.0f;
+				static auto  nextLog = std::chrono::steady_clock::now();
+				if (std::abs(factor - logged) > 0.05f && std::chrono::steady_clock::now() >= nextLog) {
+					logged = factor;
+					nextLog = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+					std::string list;
+					for (auto& s : g_sensitivity) {
+						list += std::format("{}{} {:.4g}", list.empty() ? "" : ", ", s.key, s.setting->GetValue<float>(0.0f));
+					}
+					REX::INFO("Sensitivity x{:.2f} at zoom x{:.2f}: {}", factor, a_zoom, list);
+				}
 			} else if (!on && g_sensitivityActive) {
 				for (auto& s : g_sensitivity) {
 					s.setting->SetValue<float>(s.original);
@@ -605,6 +616,21 @@ namespace PNB::ShipCamera
 				g_sensitivityFactor = 1.0f;
 				REX::INFO("Sensitivity back to the game's");
 			}
+		}
+
+		bool SettingsMenuOpen()
+		{
+			auto* ui = RE::UI::GetSingleton();
+			if (!ui) {
+				return false;
+			}
+			static const RE::BSFixedString names[] = { "PauseMenu", "SettingsMenu", "MainMenu" };
+			for (const auto& name : names) {
+				if (ui->IsMenuOpen(name)) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 		// ---- the lens, through the game's own third-person ship lens (0.2.1) ----
@@ -805,7 +831,9 @@ namespace PNB::ShipCamera
 		const bool  zooming = s.enabled && lensView && zoom > 1.001f;
 		ApplyLens(zooming && !s.zoomThroughSetFov, zoom);
 		g_setFovZoom.store(zooming && s.zoomThroughSetFov ? zoom : 1.0f, std::memory_order_relaxed);
-		ApplySensitivity(zooming, zoom, s.sensitivityFollowsZoom, s.sensitivitySettings);
+		// Some of these are the player's own settings (StarfieldPrefs.ini). The game writes them when
+		// a settings page closes, so they are put back whenever the pause or main menu is open.
+		ApplySensitivity(zooming && !SettingsMenuOpen(), zoom, s.sensitivityFollowsZoom, s.sensitivitySettings);
 
 		// The experimental route's report, every 5 seconds while it's zooming: which of the three
 		// calls ran, and the lens asked and given.

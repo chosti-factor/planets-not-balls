@@ -98,6 +98,11 @@ Last updated: 0.2.2 (2026-11-30).
   fHeadingFlightSensitivity:Controls (1.3). The free-look and controller ones still to be found
   in the start-up settings list (now also matching sensitiv/heading/look/pitch/yaw/gamepad/mouse).
   The user: both controller and mouse too fast at high zoom, the mouse more; steering and free look.
+  0.2.2 test: those two changed (log) but felt the same. 0.2.3 slows the player's own Settings
+  values: Prefs fMouseHeadingSensitivity:Controls (0.0195 for the user; INI range 0.01-0.06),
+  fGamepadHeadingSensitivity:Controls (0.7112; range 0.4445-1.5556), plus the reticle and
+  fLookSpeedYaw/Pitch:Controls (1.0). Prefs are saved by the game when a settings page closes, so
+  they are put back while PauseMenu, SettingsMenu or MainMenu is open (UI::IsMenuOpen).
 - Easing (0.2.2): the hook keeps the pull-back and zoom it's at and moves them towards the target
   exponentially (95% in fEaseSeconds); the main thread's lens follows the hook's zoom (g_zoomNow).
 - The cockpit (first person in the flight state; the camera ~19 m from the ship's origin) is left

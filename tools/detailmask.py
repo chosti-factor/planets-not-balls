@@ -2,6 +2,8 @@
 # The mask multiplies the blend masks of the land blenders (1 and 2) so the layer changes break up
 # into fine detail. Blender 3 (ocean) is left alone so coastlines stay where they are.
 # Usage: python3 detailmask.py <in.mat> <out.mat> [mask] [scaleX] [scaleY]
+#        python3 detailmask.py --color <texture> <in.mat> <out.mat>   (also swap the planet's colour map:
+#        an unmistakable check that the game reads the loose file at all)
 import json, sys
 import crc
 
@@ -56,8 +58,41 @@ def apply(j, mask=MASK, sx='40', sy='80'):
     return uv, changed
 
 
+def swap_color(j, texture):
+    # The terrain colour map, and the same file wherever else it's named (the far LOD material).
+    old = None
+    for o in j['Objects']:
+        if name_of(o).endswith('_textureset_1_terrain'):
+            for c in o['Components']:
+                if c['Type'] == 'BSMaterial::MRTextureFile' and c['Index'] == 0:
+                    old = c['Data']['FileName']
+    if not old:
+        raise SystemExit('no terrain colour map found')
+    count = 0
+    # Objects that inherit the terrain texture set (the far LOD's) get the file written out too:
+    # inheritance may be resolved from the game's database copy, not from this file.
+    terrain_ids = {o.get('ID') for o in j['Objects'] if name_of(o).endswith('_textureset_1_terrain')}
+    for o in j['Objects']:
+        if o.get('Parent') in terrain_ids and not any(
+                c['Type'] == 'BSMaterial::MRTextureFile' and c['Index'] == 0 for c in o.get('Components', [])):
+            o.setdefault('Components', []).append(
+                {'Data': {'FileName': old}, 'Index': 0, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2})
+    for o in j['Objects']:
+        for c in o.get('Components', []):
+            if c['Type'] == 'BSMaterial::MRTextureFile' and c['Data'].get('FileName', '').lower() == old.lower():
+                c['Data']['FileName'] = texture
+                count += 1
+    return '%s (%d places)' % (old, count)
+
+
 if __name__ == '__main__':
+    color = None
+    if sys.argv[1] == '--color':
+        color = sys.argv[2]
+        del sys.argv[1:3]
     j = json.load(open(sys.argv[1]))
+    if color:
+        print('colour map', swap_color(j, color), '->', color)
     args = sys.argv[3:]
     uv, changed = apply(j, *args)
     open(sys.argv[2], 'w', newline='\n').write(json.dumps(j, indent=2))
