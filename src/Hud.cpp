@@ -474,14 +474,26 @@ namespace PNB::Hud
 		if (!probing && !(g.look == State::Look::kKnown && (!g.wanted.empty() || g.alpha > 0.0f))) {
 			return;
 		}
+		bool reached = false;
 		if (const auto ref = OpenMovie(kMenu)) {
 			Value top;
 			if (RootObject(ref->root, top)) {
+				reached = true;
 				if (probing) {
 					Learn(ref->root, top, a_delta);
 				} else {
 					Draw(ref->root, top, a_delta);
 				}
+			}
+		}
+		// 0.2.6: the 0.2.5 test logged nothing while learning the look; say why after 5 s.
+		if (probing && !reached) {
+			g.probeAge += a_delta;
+			if (g.probeAge > 5.0f) {
+				g.look = State::Look::kNone;
+				auto*      ui = RE::UI::GetSingleton();
+				const bool open = ui && ui->IsMenuOpen(RE::BSFixedString{ kMenu });
+				REX::WARN("HUD: couldn't reach {} ({}); the status stays in notifications", kMenu, open ? "open, but its movie or top object isn't usable" : "not open");
 			}
 		}
 		if (g_fault) {

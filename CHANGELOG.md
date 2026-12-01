@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.6 - 2026-12-01 (test build)
+
+### Fixed
+- The on-screen messages touched the game's interface from the game's worker threads (the per-frame
+  task doesn't always run on the main thread). They are now sent only from the main thread. The
+  0.2.5 test crashed in the game's renderer on the way to Codos; this is one of two suspects.
+- Notifications no longer repeat every 3 seconds while nothing changed (the values wobbled in their
+  last digit).
+- If the status can't be kept on screen, the log now says why ("HUD: couldn't reach ...").
+
 ## 0.2.5 - 2026-12-01 (test build)
 
 ### Added

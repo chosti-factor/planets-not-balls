@@ -43,6 +43,25 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.6
+
+Crash 2026-12-01 02:35 on the way to Codos (Crashlog_2026-12-01_02-35-21): access violation in the
+game's renderer (thread "CreationRenderer 4", Starfield.exe+0x2A2E685 in ID 143257, writing into a
+draw list); no plugin in the backtrace. The PlanetsNotBalls log ends 15 s earlier, in normal flight.
+Two suspects:
+- 0.2.5's messages: sent (and the HUD looked up) from SFSE's per-frame task, which ran on many
+  threads ("On screen" lines from thread IDs 24988, 7184, 26964, ...). UI work from a job thread can
+  break the interface's state. 0.2.6 keeps all UI work on the main thread (as CCC SF's watchdog).
+- The detail materials (Codos uses the same detail mask + tiling relief as Jemison, which was fine).
+1. Fly to Codos again with 0.2.6 and the detail test on. Crash again: try once with the detail test
+   off in MO2. No crash: the messages were the likely cause.
+2. Messages: no repeats every 3 s; log "On screen" lines only when the view, zoom or multipliers change.
+3. Kept on screen: after the first three notifications, "HUD: the game's notification is ..." and
+   "HUD: the status on screen takes the notifications' look ..." (0.2.5 logged neither, and never
+   kept them on screen), or "HUD: couldn't reach HUDMessagesMenu (...)" saying why.
+4. FPS: Jemison looked "amazing" with the detail test but may cost FPS; compare with it on and off
+   at the same spot.
+
 ## Test 0.2.5
 
 1. On-screen messages, only in third-person flight: the first time, three game notifications

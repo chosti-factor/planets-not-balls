@@ -13,6 +13,8 @@ namespace PNB::ShipCamera
 
 	// Every frame, on the main thread: puts the camera back when a ship view has ended, scales
 	// the ship's model, and applies the game INI overrides while flying.
+	// Called from the plugin's load, on the game's main thread.
+	void SetMainThread();
 	void MainThreadFrame();
 
 	// The game's INI and Prefs settings about ships, flight, space and the lens, written to the

@@ -752,8 +752,12 @@ namespace PNB::ShipCamera
 			if (now - settledSince < 500ms || now - lastShown < 3s) {
 				return;
 			}
-			if (text + turning + sensitivity != shown) {
-				shown = text + turning + sensitivity;
+			// 0.2.6: compared by the view and the two multipliers, not the live values (0.2.5 sent the
+			// three notifications again every 3 s as the values wobbled in the last digit).
+			const std::string key = std::format("{}|{}|{}", text, g_turning.active ? std::format("{:.2f}", g_turning.factor) : "-",
+				g_sensitivity.active ? std::format("{:.2f}", g_sensitivity.factor) : "-");
+			if (key != shown) {
+				shown = key;
 				lastShown = now;
 				for (const std::string* line : std::array<const std::string*, 3>{ &text, &turning, &sensitivity }) {
 					REX::INFO("On screen: {}", *line);
@@ -767,6 +771,14 @@ namespace PNB::ShipCamera
 				}
 			}
 		}
+
+		// 0.2.6: SFSE runs the per-frame task on whichever thread drains its queue: sometimes the
+		// main thread, often a job thread (0.2.5's log: "On screen" from many threads). The game's
+		// UI (menus, notifications, Scaleform) is only touched on ticks on the main thread; the
+		// 0.2.5 test crashed in the renderer after notifications were sent from job threads.
+		DWORD g_mainThreadId = 0;
+		bool  OnMainThread() { return g_mainThreadId != 0 && ::GetCurrentThreadId() == g_mainThreadId; }
+		std::atomic_bool g_menuOpen{ false };  // last seen on the main thread
 
 		bool SettingsMenuOpen()
 		{
@@ -888,6 +900,11 @@ namespace PNB::ShipCamera
 		return installed > 0;
 	}
 
+	void SetMainThread()
+	{
+		g_mainThreadId = ::GetCurrentThreadId();
+	}
+
 	void MainThreadFrame()
 	{
 		// The INI is read again when it changes (the settings page writes the _user.ini). Overrides
@@ -991,7 +1008,11 @@ namespace PNB::ShipCamera
 		g_setFovZoom.store(zooming && s.zoomThroughSetFov ? zoom : 1.0f, std::memory_order_relaxed);
 		// Some of these are the player's own settings (StarfieldPrefs.ini). The game writes them when
 		// a settings page closes, so they are put back whenever the pause or main menu is open.
-		const bool menu = SettingsMenuOpen();
+		const bool mainThread = OnMainThread();
+		if (mainThread) {
+			g_menuOpen.store(SettingsMenuOpen(), std::memory_order_relaxed);
+		}
+		const bool menu = g_menuOpen.load(std::memory_order_relaxed);
 		ApplyFollow(g_sensitivity, zooming && !menu, zoom, s.sensitivityFollowsZoom, s.sensitivitySettings);
 		// Turning: never in combat (combat turning and its perks stay the game's).
 		ApplyFollow(g_turning, zooming && !menu && !g_inCombat.load(std::memory_order_relaxed), zoom, s.turningFollowsZoom, s.turningSettings);
@@ -1003,11 +1024,13 @@ namespace PNB::ShipCamera
 			const float targetZoom = !s.enabled || !vs.enabled ? 1.0f : combat ? s.combat.Zoom() : cruise ? s.cruise.Zoom() : vs.Zoom();
 			// Only while you fly: third-person flight (not the cockpit, far travel, cinematics or menus).
 			const bool flying = lensView && activeView == static_cast<int>(View::kFlight);
-			UpdateMessage(s.showMessages && !menu, s.messagesStay, flying, activeView, combat, g_inCruise.load(std::memory_order_relaxed), targetZoom);
-			static auto lastHud = Clock::now();
-			const auto  nowHud = Clock::now();
-			Hud::Update(std::clamp(std::chrono::duration<float>(nowHud - lastHud).count(), 0.0f, 0.1f));
-			lastHud = nowHud;
+			if (mainThread) {
+				UpdateMessage(s.showMessages && !menu, s.messagesStay, flying, activeView, combat, g_inCruise.load(std::memory_order_relaxed), targetZoom);
+				static auto lastHud = Clock::now();
+				const auto  nowHud = Clock::now();
+				Hud::Update(std::clamp(std::chrono::duration<float>(nowHud - lastHud).count(), 0.0f, 0.1f));
+				lastHud = nowHud;
+			}
 		}
 
 		// The experimental route's report, every 5 seconds while it's zooming: which of the three

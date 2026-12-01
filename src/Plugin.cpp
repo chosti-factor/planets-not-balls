@@ -73,6 +73,7 @@ SFSE_PLUGIN_LOAD(const SFSE::LoadInterface* a_sfse)
 		});
 	}
 
+	PNB::ShipCamera::SetMainThread();
 	if (const auto* tasks = SFSE::GetTaskInterface()) {
 		tasks->AddPermanentTask([]() {
 			if (g_hooksSafe) {
