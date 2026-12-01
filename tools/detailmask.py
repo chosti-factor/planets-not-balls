@@ -26,7 +26,7 @@ def name_of(o):
     return ''
 
 
-def apply(j, mask=MASK, sx='40', sy='80'):
+def apply(j, mask=MASK, sx='40', sy='80', blenders=LAND_BLENDERS):
     top = j['Objects'][0]
     mat = name_of(top)
     uv = new_id(mat)
@@ -51,12 +51,12 @@ def apply(j, mask=MASK, sx='40', sy='80'):
     changed = []
     for o in j['Objects']:
         n = name_of(o)
-        if n.endswith(LAND_BLENDERS):
+        if n.endswith(tuple(blenders)):
             o['Components'] = [c for c in o['Components'] if not (c['Type'] == 'BSMaterial::ParamBool' and c['Index'] == 7)]
             o['Components'].append({'Data': {'Value': 'true'}, 'Index': 7, 'Type': 'BSMaterial::ParamBool'})
             changed.append(n)
-    if len(changed) != 2:
-        raise SystemExit('%s: expected 2 land blenders, found %s' % (mat, changed))
+    if len(changed) != len(blenders):
+        raise SystemExit('%s: expected blenders %s, found %s' % (mat, blenders, changed))
     return uv, changed
 
 
@@ -121,6 +121,10 @@ if __name__ == '__main__':
         texture = sys.argv[2]
         j = json.load(open(sys.argv[3]))
         print('option 2:', detail_layer(j, texture, *sys.argv[5:7]))
+        # Against the repeat: the detail layer's blender also takes a grunge mask at a scale that
+        # doesn't line up with the detail's (7.31 x 14.62 against 40 x 80), so each repeat of the
+        # relief is shown at a different strength and the pattern breaks up.
+        print('anti-repeat mask:', apply(j, MASK, '7.31', '14.62', ('_Blender1',)))
         open(sys.argv[4], 'w', newline='\n').write(json.dumps(j, indent=2))
         raise SystemExit
     color = None

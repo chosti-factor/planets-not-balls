@@ -94,7 +94,9 @@ planet-wide normal (rock_10 on Jemison), on a Wrap UV stream at 40 x 80 (the oce
 10 x 20). Blender 1 adds layer 2's normals everywhere at 0.6, so the relief covers every biome.
 1. Jemison and Codos from orbit, lit side, zoomed: fine ridges and hills in the lighting everywhere
    on land; colours unchanged. Oceans unchanged.
-2. Seams or a visible repeat pattern: say where; the scale is `BSMaterial::Scale` 40/80 in each .mat
+2. Against the repeat (the user saw it in the 2x2 preview): Blender 1 also takes the grunge detail
+   mask at 7.31 x 14.62, a scale that doesn't line up with the relief's 40 x 80, so neighbouring
+   repeats show at different strengths. Seams or a visible repeat pattern in game: say where; the scale is `BSMaterial::Scale` 40/80 in each .mat
    (bigger = finer), the texture can be remade with another seed or strength.
 3. Too strong or too faint: tools/detailnormal.py strength (0.45 now).
 4. Planets not in the test: unchanged.
