@@ -43,6 +43,16 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.12: the ship HUD's target list, read where the game reads it
+
+0.2.11 (12-02 02:17): provider found at menu +0xA68 (the menu pointer is 0x190 into the object);
+the list not understood. The array value (provider +0x48): its +0x28 part's getter (vtable RVA
+0x4C71B58, slot 0x58) returns +0x28 of it, i.e. the array value +0x50 ("dataA"), and the HUD code
+reads entries from there +0x38/+0x40 (stride 0x220), so begin/end at the array value +0x88/+0x90.
+Simple values keep their number at +0x18 (bool/int value vtables' reset, slot 0x58).
+Same test as 0.2.11 below; log: "HUD targets: found the ship HUD's target list", "the first
+entry, raw: ...", "HUD targets: N tracked ...".
+
 ## Test 0.2.11: the ship HUD's target list
 
 0.2.10 test (12-02 01:52): the cell's list held only your ship; no pointer from a model back to its

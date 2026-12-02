@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.12 - 2026-12-02 (test build)
+
+### Fixed
+- 0.2.11 found the ship HUD's target data ("the target provider is at menu +0xA68") but not its
+  list of targets ("list not understood yet"). The list is now read where the game's own HUD code
+  reads it. The log shows the first entry once, raw, so a wrong guess can be fixed without
+  another test of the same thing.
+
 ## 0.2.11 - 2026-12-02 (test build)
 
 ### Changed: the approach camera reads the ship HUD's own target list

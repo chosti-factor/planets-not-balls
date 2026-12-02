@@ -846,7 +846,18 @@ namespace PNB::ShipCamera
 		{
 			const std::uint8_t* value = a_provider + kHudTargetArray;
 			std::uintptr_t      pair[2]{};
-			if (a_mode == 0) {
+			if (a_mode == 2) {
+				// 0.2.12, from the game's code: the array value's data ("dataA", +0x50, what its
+				// +0x28 part's getter returns) keeps the entries' begin/end at +0x38/+0x40.
+				if (!ReadBytes(value + 0x88, pair, sizeof(pair))) {
+					return false;
+				}
+				if (pair[0] == 0 && pair[1] == 0) {
+					a_begin = nullptr;
+					a_count = 0;
+					return true;
+				}
+			} else if (a_mode == 0) {
 				if (!ReadBytes(value + a_off, pair, sizeof(pair))) {
 					return false;
 				}
@@ -958,6 +969,21 @@ namespace PNB::ShipCamera
 		// finite distance >= 0 and an angle of 0-181 degrees.
 		void LearnHudLayout(const std::uint8_t* a_provider)
 		{
+			// 0.2.12: the layout read from the game's code (entries at the array value +0x88, each
+			// value's number at +0x18), checked: a list (begin <= end, whole entries); an empty
+			// one is fine. 0.2.11 looked at +0x00-0x58 and through +0x08 and found nothing.
+			{
+				const std::uint8_t* begin = nullptr;
+				std::size_t         count = 0;
+				if (HudEntries(a_provider, 2, 0x88, begin, count)) {
+					g_hud.ok = true;
+					g_hud.arrayMode = 2;
+					g_hud.arrayOffset = 0x88;
+					g_hud.valueOffset = 0x18;
+					REX::INFO("HUD targets: found the ship HUD's target list ({} entries now; begin/end at the array value +0x88, numbers at +0x18)", count);
+					return;
+				}
+			}
 			for (int mode = 0; mode < 2 && !g_hud.ok; ++mode) {
 				for (std::ptrdiff_t off = 0; off <= (mode == 0 ? 0x58 : 0); off += 8) {
 					const std::uint8_t* begin = nullptr;
@@ -1019,6 +1045,17 @@ namespace PNB::ShipCamera
 			std::size_t         count = 0;
 			if (!HudEntries(provider, g_hud.arrayMode, g_hud.arrayOffset, begin, count)) {
 				return false;
+			}
+			static bool dumped = false;
+			if (!dumped && count > 0) {
+				dumped = true;
+				std::string hex;
+				for (std::size_t i = 0; i < 0x140; i += 8) {
+					std::uint64_t q = 0;
+					ReadBytes(begin + i, &q, 8);
+					hex += std::format("{}{:016X}", i % 0x40 == 0 ? std::format("\n    +{:03X}:", i) : std::string{ " " }, q);
+				}
+				REX::INFO("HUD targets: the first entry, raw:{}", hex);
 			}
 			for (std::size_t i = 0; i < count && i < 256; ++i) {
 				const auto* e = begin + i * kHudEntrySize;
@@ -1096,7 +1133,10 @@ namespace PNB::ShipCamera
 						picked = info;
 					} else {
 						for (int i = 0; i < static_cast<int>(hud.size()); ++i) {
-							const bool ahead = a.objects == 2 || hud[i].angle <= a.aheadAngle;
+							if (!std::isfinite(hud[i].distance) || hud[i].distance < 0.0f || !std::isfinite(hud[i].angle)) {
+								continue;  // not a number we understand
+							}
+							const bool ahead = a.objects == 2 || std::abs(hud[i].angle) <= a.aheadAngle;
 							if (ahead && consider(i, a.objects == 2 ? "the nearest target around you" : "the nearest target ahead")) {
 								picked = i;
 							}
