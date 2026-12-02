@@ -573,21 +573,104 @@ namespace PNB::ShipCamera
 
 		// ---- approach (0.2.8): what your ship faces, and how close it is ----
 
-		// The cell's references, copied out under a guard (raw pointers only: nothing here to unwind).
-		std::size_t CollectRefs(RE::TESObjectCELL* a_cell, RE::TESObjectREFR** a_out, std::size_t a_max)
+		// The cell's references (0.2.9). 0.2.8 read them where CommonLibSF puts them (cell +0x80,
+		// the reference's cell at +0xB0) and found none: the 12-02 log said "0 reference(s)" and your
+		// ship "isn't in its cell's list". So both are found by looking, once: the reference's cell is
+		// the pointer near the start of your ship's reference whose object is a TESObjectCELL; the
+		// list is the {size, capacity, data} array in the cell whose entries point back to that cell
+		// and that holds your ship. Raw pointers only under the guards: nothing here to unwind.
+		std::ptrdiff_t g_cellOffset = -1;   // in a reference: its cell
+		std::ptrdiff_t g_listOffset = -1;   // in a cell: its references
+		bool           g_layoutLogged = false;
+
+		void* ReadPtr(const void* a_base, std::ptrdiff_t a_offset)
 		{
 			__try {
-				const auto& refs = a_cell->references;
-				if (refs.size() > 200000) {
-					return 0;  // not a list: the layout isn't what CommonLibSF says
+				return *reinterpret_cast<void* const*>(static_cast<const std::uint8_t*>(a_base) + a_offset);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+		}
+
+		void* CellOf(const void* a_ref)
+		{
+			return g_cellOffset >= 0 && a_ref ? ReadPtr(a_ref, g_cellOffset) : nullptr;
+		}
+
+		bool FindCellOffset(const void* a_ship)
+		{
+			for (std::ptrdiff_t off = 0x40; off <= 0x180; off += 8) {
+				const void* p = ReadPtr(a_ship, off);
+				if (p && IsClass(p, ".?AVTESObjectCELL@@")) {
+					g_cellOffset = off;
+					return true;
 				}
-				const std::size_t n = std::min<std::size_t>(refs.size(), a_max);
+			}
+			return false;
+		}
+
+		// How many of the array's entries (up to 256 looked at) point back to the cell; whether the ship is one of them.
+		int ProbeList(const void* a_cell, std::ptrdiff_t a_off, const void* a_ship, bool& a_hasShip)
+		{
+			a_hasShip = false;
+			__try {
+				const auto* at = static_cast<const std::uint8_t*>(a_cell) + a_off;
+				const auto  size = *reinterpret_cast<const std::uint32_t*>(at);
+				const auto  cap = *reinterpret_cast<const std::uint32_t*>(at + 4);
+				auto* const* data = *reinterpret_cast<void* const* const*>(at + 8);
+				if (size == 0 || size > 200000 || cap < size || !data) {
+					return 0;
+				}
+				int back = 0;
+				for (std::uint32_t i = 0; i < size; ++i) {
+					void* r = data[i];
+					if (r == a_ship) {
+						a_hasShip = true;
+					}
+					if (i < 256 && r && *reinterpret_cast<void* const*>(static_cast<const std::uint8_t*>(r) + g_cellOffset) == a_cell) {
+						++back;
+					}
+				}
+				return back;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0;
+			}
+		}
+
+		bool FindListOffset(const void* a_cell, const void* a_ship)
+		{
+			int            bestBack = 0;
+			std::ptrdiff_t best = -1;
+			for (std::ptrdiff_t off = 0x20; off <= 0x400; off += 8) {
+				bool      hasShip = false;
+				const int back = ProbeList(a_cell, off, a_ship, hasShip);
+				if (hasShip && back > bestBack) {
+					bestBack = back;
+					best = off;
+				}
+			}
+			g_listOffset = best;
+			return best >= 0;
+		}
+
+		std::size_t CollectRefs(const void* a_cell, RE::TESObjectREFR** a_out, std::size_t a_max)
+		{
+			if (g_listOffset < 0 || g_cellOffset < 0) {
+				return 0;
+			}
+			__try {
+				const auto* at = static_cast<const std::uint8_t*>(a_cell) + g_listOffset;
+				const auto  size = *reinterpret_cast<const std::uint32_t*>(at);
+				auto* const* data = *reinterpret_cast<void* const* const*>(at + 8);
+				if (size > 200000 || !data) {
+					return 0;
+				}
+				const std::size_t n = std::min<std::size_t>(size, a_max);
 				std::size_t       kept = 0;
 				for (std::size_t i = 0; i < n; ++i) {
-					auto* ref = refs[i].get();
-					// Only references that say they're in this cell (a check that the list is one).
-					if (ref && ref->parentCell == a_cell) {
-						a_out[kept++] = ref;
+					void* r = data[i];
+					if (r && *reinterpret_cast<void* const*>(static_cast<const std::uint8_t*>(r) + g_cellOffset) == a_cell) {
+						a_out[kept++] = static_cast<RE::TESObjectREFR*>(r);
 					}
 				}
 				return kept;
@@ -664,7 +747,7 @@ namespace PNB::ShipCamera
 		{
 			const auto& a = Settings::Get().approach;
 			static ApproachPick last{};
-			static RE::TESObjectCELL* lastCell = nullptr;
+			static void* lastCell = nullptr;
 			static auto nextLog = Clock::now();
 			if (!a_active || !a.enabled || !a_ship || !a_shipRoot || !a_cameraRoot) {
 				if (last.kind != ApproachKind::kNone || g_approachT.load(std::memory_order_relaxed) != 0.0f) {
@@ -675,10 +758,27 @@ namespace PNB::ShipCamera
 				}
 				return;
 			}
-			auto* cell = a_ship->parentCell;
+			if (g_cellOffset < 0 && !FindCellOffset(a_ship)) {
+				if (!g_layoutLogged) {
+					g_layoutLogged = true;
+					REX::WARN("Approach: couldn't find your ship's cell in its reference (looked at +0x40 to +0x180); the approach camera can't see anything");
+				}
+				return;
+			}
+			void* cell = CellOf(a_ship);
 			auto  shipBase = a_ship->GetBaseObject();
 			if (!cell || !shipBase) {
 				return;
+			}
+			static void* listCell = nullptr;
+			if (cell != listCell) {
+				listCell = cell;
+				const auto before = g_listOffset;
+				if (!FindListOffset(cell, a_ship)) {
+					g_listOffset = before;  // keep the one found before, if any
+				}
+				REX::INFO("Approach: a reference's cell at +0x{:X} (CommonLibSF: +0xB0); the cell's references at {} (CommonLibSF: +0x80)",
+					g_cellOffset, g_listOffset >= 0 ? std::format("+0x{:X}", g_listOffset) : std::string{ "not found (no array there holds your ship)" });
 			}
 			const auto shipBaseType = static_cast<std::uint8_t>(shipBase->GetFormType());
 

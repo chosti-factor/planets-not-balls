@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.9 - 2026-12-02 (test build)
+
+### Fixed
+- The approach camera saw nothing in 0.2.8 (the log: "this space has 0 reference(s)"): the
+  list of objects around your ship isn't where the plugin looked in this game version. It's now
+  found by looking for it once per space, and the log says where: "Approach: a reference's cell
+  at +0x.., the cell's references at +0x..".
+
 ## 0.2.8 - 2026-12-02 (test build)
 
 ### New: a close-up camera when you approach something

@@ -43,6 +43,15 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.9: approach camera finds objects
+
+0.2.8 test (12-02 01:18): "0 reference(s)", your ship "isn't in its cell's list"; nothing changed
+near two ships and a staryard. Your ship's base is form type 0x41 (BGSGenericBaseForm), so other
+generic base forms (stations?) may count as ships: check the kind in the log lines.
+1. Log, first time in a space: "Approach: a reference's cell at +0x.. ; the cell's references at
+   +0x.." (not "not found"), then "this space has N reference(s): X ship(s) ...".
+2. Then the 0.2.8 items below.
+
 ## Test 0.2.8: approach camera, ship model
 
 Install the 0.2.8 test build (the 0.2.7 one was never installed: the 12-02 log says 0.2.6).
