@@ -41,6 +41,8 @@ namespace PNB
 	{
 		bool enabled{ true };
 		float easeSeconds{ 0.75f };  // how long the effect takes to come in when a view starts
+		float cruiseEaseSeconds{ 2.5f };  // 0.2.15: in and out of cruise mode, eased this long
+		float viewGraceSeconds{ 1.5f };   // 0.2.15: the ship views gone this long before the camera goes back to the game
 
 		ViewSettings views[static_cast<int>(View::kCount)];
 
@@ -72,6 +74,7 @@ namespace PNB
 			ApproachKind planets{ true, 25000.0f, 5000.0f };  // km, as the ship HUD measures them
 			float        minStructureRadius{ 40.0f };      // smaller objects (crates, debris) don't count
 			bool         searchObjects{ false };           // experimental: also look through the cell and the 3D scene
+			float        rate{ 0.6f };                     // 0.2.15: the blend changes at most this much per second
 		};
 		Approach approach;
 
@@ -94,6 +97,7 @@ namespace PNB
 		// Experimental (0.2.1): the zoom put on the lens the game hands its camera's set-FOV, at the
 		// three places that call it, instead of through the game's ship lens setting.
 		bool zoomThroughSetFov{ false };
+		float setFovExtra{ 1.0f };  // 0.2.15: an extra zoom on the set-FOV way, to try things out
 
 		bool logSettings{ true };
 		bool logCamera{ true };

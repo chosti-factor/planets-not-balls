@@ -397,8 +397,8 @@ namespace PNB::Hud
 			}
 			if (!g.wanted.empty() && g.wanted != g.shown) {
 				g.shown = g.wanted;
-				// The notifications' size, a little smaller: three lines in a corner.
-				const Value args[4]{ Value{ g.font.c_str() }, Value{ (std::max)(12.0, g.size * 0.8) }, Value{ g.color }, Value{ g.bold } };
+				// The notifications' size, a little smaller: lines in a corner (0.2.15: 20% larger than 0.2.14's 0.8).
+				const Value args[4]{ Value{ g.font.c_str() }, Value{ (std::max)(12.0, g.size * 0.96) }, Value{ g.color }, Value{ g.bold } };
 				Value       format;
 				if (SafeCreateObject(a_root, &format, "flash.text.TextFormat", args, 4)) {
 					if (g.spacing != 0.0) {

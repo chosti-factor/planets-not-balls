@@ -219,6 +219,8 @@ namespace PNB::ShipCamera
 			bool            combat{ false };
 			bool            cruise{ false };
 			Clock::time_point last{};
+			Clock::time_point cruiseChanged{};  // 0.2.15: in or out of cruise mode, eased over [Cruise] fEaseSeconds
+			float           approachT{ 0.0f };  // 0.2.15: the approach blend, changing at most so fast
 			int             view{ -1 };
 			bool            cockpit{ false };
 			Clock::time_point lastLog{};
@@ -346,8 +348,16 @@ namespace PNB::ShipCamera
 			ViewSettings target = combat ? s.combat : cruise ? s.cruise : vs;
 			// Approach (0.2.8): flight and cruise blend towards the close-up numbers as your ship
 			// nears what it faces (by ratio, so x4 to x1 passes x2 halfway). Combat still wins.
+			// 0.2.15: the blend moves at most fApproachRate per second (0.2.14's test: a target that
+			// came and went, or the nearest one changing, swung the camera back and forth).
+			const float dtA = std::clamp(std::chrono::duration<float>(now - g_own.last).count(), 0.0f, 0.1f);
+			{
+				const float want = !combat && a_view == View::kFlight && s.approach.enabled ? std::clamp(g_approachT.load(std::memory_order_relaxed), 0.0f, 1.0f) : 0.0f;
+				const float step = s.approach.rate * dtA;
+				g_own.approachT += std::clamp(want - g_own.approachT, -step, step);
+			}
 			if (!combat && a_view == View::kFlight && s.approach.enabled) {
-				const float t = std::clamp(g_approachT.load(std::memory_order_relaxed), 0.0f, 1.0f);
+				const float t = g_own.approachT;
 				if (t > 0.0f) {
 					const auto& c = s.approach.closeUp;
 					target.zoom = std::pow(target.zoom, 1.0f - t) * std::pow(c.zoom, t);
@@ -356,6 +366,9 @@ namespace PNB::ShipCamera
 			}
 			g_targetZoom.store(target.Zoom(), std::memory_order_relaxed);
 			if (combat != g_own.combat || cruise != g_own.cruise) {
+				if (cruise != g_own.cruise) {
+					g_own.cruiseChanged = now;
+				}
 				const bool wasCombat = g_own.combat;
 				g_own.combat = combat;
 				g_own.cruise = cruise;
@@ -369,7 +382,10 @@ namespace PNB::ShipCamera
 			// ease time.
 			const float dt = std::clamp(std::chrono::duration<float>(now - g_own.last).count(), 0.0f, 0.1f);
 			g_own.last = now;
-			const float k = s.easeSeconds > 0.0f ? 1.0f - std::exp(-3.0f * dt / s.easeSeconds) : 1.0f;
+			// 0.2.15: in and out of cruise mode over its own, longer ease (0.2.14: too abrupt).
+			const bool  cruiseEase = now - g_own.cruiseChanged < std::chrono::duration<float>(s.cruiseEaseSeconds);
+			const float ease = cruiseEase ? s.cruiseEaseSeconds : s.easeSeconds;
+			const float k = ease > 0.0f ? 1.0f - std::exp(-3.0f * dt / ease) : 1.0f;
 			g_own.distance += (target.Distance() - g_own.distance) * k;
 			g_own.zoom += (target.Zoom() - g_own.zoom) * k;
 			g_zoomNow.store(g_own.zoom, std::memory_order_relaxed);
@@ -2125,6 +2141,14 @@ namespace PNB::ShipCamera
 		missed = lastTicks != seenTicks ? 0 : missed + 1;
 		seenTicks = lastTicks;
 		const bool shipViewRunning = missed < 4 || now - last < 150ms;
+		// 0.2.15: the camera is given back only after the ship views have been gone for a while
+		// (0.2.14's test: leaving cruise mode, the game's ship view stopped for a moment, the lens
+		// went back to 90 degrees and the zoom eased in again from x1: a jump, then a swing back).
+		static auto lastRunning = now;
+		if (shipViewRunning) {
+			lastRunning = now;
+		}
+		const bool shipViewRecent = shipViewRunning || now - lastRunning < std::chrono::duration<float>(s.viewGraceSeconds);
 
 		// Your ship and the camera, measured for the camera hooks.
 		RE::NiAVObject* shipRoot = nullptr;
@@ -2228,7 +2252,7 @@ namespace PNB::ShipCamera
 		}
 
 		// A ship view that ended: the camera goes back to the game before the next view draws.
-		if (!shipViewRunning) {
+		if (!shipViewRecent) {
 			std::lock_guard lock(g_mutex);
 			if (g_own.owned) {
 				RestoreLocked("left the ship views");
@@ -2241,12 +2265,12 @@ namespace PNB::ShipCamera
 
 		// The zoom, in third-person flight and far travel.
 		const int  activeView = g_activeView.load(std::memory_order_relaxed);
-		const bool lensView = shipViewRunning && !g_inCockpit.load(std::memory_order_relaxed) &&
+		const bool lensView = shipViewRecent && !g_inCockpit.load(std::memory_order_relaxed) &&
 		                      (activeView == static_cast<int>(View::kFlight) || activeView == static_cast<int>(View::kFarTravel));
 		const float zoom = g_zoomNow.load(std::memory_order_relaxed);
 		const bool  zooming = s.enabled && lensView && zoom > 1.001f;
 		ApplyLens(zooming && !s.zoomThroughSetFov, zoom);
-		g_setFovZoom.store(zooming && s.zoomThroughSetFov ? zoom : 1.0f, std::memory_order_relaxed);
+		g_setFovZoom.store(zooming && s.zoomThroughSetFov ? zoom * s.setFovExtra : 1.0f, std::memory_order_relaxed);
 		// Some of these are the player's own settings (StarfieldPrefs.ini). The game writes them when
 		// a settings page closes, so they are put back whenever the pause or main menu is open.
 		const bool mainThread = OnMainThread();

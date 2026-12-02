@@ -10,6 +10,13 @@
 - Stations are told from ships by their names in that list (The Eye counted as a ship in 0.2.14).
 - The log lists the tracked targets when they change ("HUD tracked targets (N): ...").
 
+- Smoother in and out of cruise mode: its own, longer ease (2.5 s, [Cruise] fEaseSeconds), and the
+  camera no longer jumps back to the game's lens when the game's ship view stops for a moment on
+  the way out (it keeps its numbers for 1.5 s, [General] fViewGraceSeconds).
+- The approach blend moves at most 0.6 of the way per second ([Approach] fRate), so targets coming
+  and going don't swing the camera back and forth.
+- On-screen messages 20% larger.
+- Experimental: a slider for an extra zoom on the set-FOV way ([Experimental] fSetFovExtra).
 - Experiment: planets and moons from the HUD's own distances, looked for in the ship HUD menu
   (log: "HUD distances: found the list ..." or "no list ..."). When found, the planets in the
   HUD's tracked targets use the 25,000-5,000 km distances.

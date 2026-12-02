@@ -69,6 +69,8 @@ namespace PNB::Menu
 				"The zoom in cruise mode.", "Cruise", "bEnabled" },
 			{ "Testing", "Cruise mode", "Cruise", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
 				"Planets vs your ship in cruise mode.", "Cruise", "bEnabled" },
+			{ "Testing", "Cruise mode", "Cruise", "fEaseSeconds", "Cruise mode: ease in and out", Kind::kFloat, 0.0f, 6.0f, "%.1f s",
+				"How long the camera takes to change into and out of cruise mode's numbers (the other views use the General ease)." },
 
 			{ "Testing", "Grav jumps and far travel", "FarTravel", "bEnabled", "Far travel camera", Kind::kBool, 0, 1, nullptr,
 				"The grav jump and far travel camera. With Seamless Grav Jumps, grav jumps stay in the flight camera and use its settings instead." },
@@ -89,6 +91,8 @@ namespace PNB::Menu
 				"The zoom when you're right up to something (x1.00: the game's).", "Approach", "bEnabled" },
 			{ "Testing", "Approach", "Approach", "fPlanetScale", "Close-up planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
 				"Planets vs your ship when you're right up to something (x1.0: the game's).", "Approach", "bEnabled" },
+			{ "Testing", "Approach", "Approach", "fRate", "Blend speed", Kind::kFloat, 0.05f, 3.0f, "%.2f per s",
+				"How fast the camera may move between your numbers and the close-up ones (1.00: all the way in a second). Lower is smoother when targets come and go.", "Approach", "bEnabled" },
 			{ "Testing", "Approach", "Approach", "fAheadAngle", "Ahead means within", Kind::kFloat, 5.0f, 90.0f, "%.0f degrees",
 				"An object counts as ahead when it's within this many degrees of where the camera looks.", "Approach", "bEnabled" },
 			{ "Testing", "Approach", "Approach", "bAnyDirection", "Nearest object in any direction (experimental)", Kind::kBool, 0, 1, nullptr,
@@ -119,6 +123,9 @@ namespace PNB::Menu
 			// ---- Experimental: other ways of doing things, to try ----
 			{ "Experimental", "How the zoom is done", "Experimental", "bZoomThroughSetFov", "Zoom through the game's set-FOV", Kind::kBool, 0, 1, nullptr,
 				"Off: the zoom narrows the game's third-person ship lens setting while you fly (the usual way). On: the zoom is put on the lens the game hands its camera each frame instead, at the same three places Cinematic Conversation Camera SF uses for conversations. Try it if the zoom does nothing. Whether those places run during flight isn't known yet: every 5 seconds while you fly, the log says how many times each one ran (\"Experimental zoom x4.00, the last 5 s: ...\")." },
+
+			{ "Experimental", "How the zoom is done", "Experimental", "fSetFovExtra", "Set-FOV extra zoom", Kind::kFloat, 0.25f, 8.0f, "x%.2f",
+				"With the set-FOV way on: an extra zoom on top of the usual one, to play with (x1.00: none; below x1 widens).", "Experimental", "bZoomThroughSetFov" },
 
 			{ "Testing", "Log", "Debug", "bShowMessages", "On-screen messages", Kind::kBool, 0, 1, nullptr,
 				"While you fly (third-person flight only), what the mod is doing whenever it changes: the view, zoom and planets vs your ship, and how much turning and sensitivity are slowed, e.g. \"flight - zoom x4.0, planets x4.0\", then \"Turning: x0.25 - max turn rate 0.375 [1.5], ...\" and \"Sensitivity: x0.25 - mouse 0.00488 [0.0195], ...\" (in use [the game's])." },

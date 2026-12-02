@@ -145,6 +145,8 @@ namespace PNB
 
 		ReadInto(L"General", L"bEnabled", enabled);
 		ReadInto(L"General", L"fEaseSeconds", easeSeconds, 0.0f, 10.0f);
+		ReadInto(L"Cruise", L"fEaseSeconds", cruiseEaseSeconds, 0.0f, 10.0f);
+		ReadInto(L"General", L"fViewGraceSeconds", viewGraceSeconds, 0.0f, 5.0f);
 
 		struct Section
 		{
@@ -185,6 +187,7 @@ namespace PNB
 		ReadInto(L"Approach", L"fAheadAngle", approach.aheadAngle, 5.0f, 90.0f);
 		ReadInto(L"Approach", L"fMinStructureRadius", approach.minStructureRadius, 0.0f, 1000.0f);
 		ReadInto(L"Approach", L"bSearchObjects", approach.searchObjects);
+		ReadInto(L"Approach", L"fRate", approach.rate, 0.05f, 10.0f);
 		for (auto [kind, prefix] : { std::pair{ &approach.ships, L"Ships" }, std::pair{ &approach.stations, L"Stations" }, std::pair{ &approach.planets, L"Planets" } }) {
 			const std::wstring p{ prefix };
 			ReadInto(L"Approach", (L"b" + p).c_str(), kind->enabled);
@@ -200,6 +203,7 @@ namespace PNB
 		gameIni = ReadSection(L"GameIniWhileFlying");
 
 		ReadInto(L"Experimental", L"bZoomThroughSetFov", zoomThroughSetFov);
+		ReadInto(L"Experimental", L"fSetFovExtra", setFovExtra, 0.25f, 8.0f);
 
 		auto readList = [&](const wchar_t* a_section, std::vector<std::string>& a_out) {
 			a_out.clear();
