@@ -93,8 +93,20 @@ class Db:
         if isinstance(v, str):
             return v
         if isinstance(v, (list, tuple)):
-            # an array (e.g. a fixed-size vector); the CK writes these as a list of values
-            return [self.value(x, top) for x in v]
+            # a list: the CK writes {"Data": [...], "ElementType": ..., "Type": "<collection>"}
+            # (vanilla HoudiniPlanet_Jupiter.mat: FalloffStartAngles, ElementType "float")
+            items = [self.value(x, top) for x in v]
+            if v and isinstance(v[0], cdb.Obj):
+                et = v[0].type
+            elif v and isinstance(v[0], bool):
+                et = 'bool'
+            elif v and isinstance(v[0], str):
+                et = 'BSFixedString'
+            elif v and isinstance(v[0], int) and not isinstance(v[0], float):
+                et = 'uint32_t'
+            else:
+                et = 'float'
+            return {'Data': items, 'ElementType': et, 'Type': '<collection>'}
         raise ValueError('unhandled value %r' % (v,))
 
     def component(self, cl, ix, data, top):

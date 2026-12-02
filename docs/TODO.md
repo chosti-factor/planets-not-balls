@@ -385,3 +385,20 @@ fLookSpeedYaw/Pitch (free look). They're put back while the pause or main menu i
       views during a takeoff), then whether they need their own settings.
 - [ ] If the camera alone isn't enough: bigger planets themselves (radius; see HANDOFF "Ideas not
       taken").
+
+## Planet look test mods (2026-12-02, tools/planetlook.py)
+
+Five MO2 mods in F:\Ad Astra\mods, all active together, placed below Surface Detail (C and D carry
+its relief too). Only near views change: the star map and far views draw the single-layer far LOD.
+
+- A Faster Clouds: cloud flow x4 on Jemison, Volii Alpha, Niira, Hyla II. (Earth and the Sol giants
+  have no cloud flow in their atmosphere material.)
+- B Atmosphere Rim: Akila, Venus, Titan, Maheo: clouds stay 85% dense to the limb (falloff 60-89
+  deg instead of fading out 45-70), backlighting on (scale 0.6).
+- C Water: ocean ripple normal 0.02 -> 0.3 on Jemison; Codos the same plus its cloud flow map
+  moving the ocean layer (experimental: flow on a planet surface may be ignored).
+- D Colour Detail: Callisto, Washakie land layers 2-4 get a tiling colour made from their relief
+  (lighter crests, darker hollows), layer tint raised to keep brightness.
+- E Gas Giant Flow: Jupiter's layer moved by Akila's dense cloud flow map (experimental).
+- Offline check (matcheck): B, C, D changes load as intended; flow (A, C-Codos, E) can't be checked
+  offline (the viewer ignores flow), files load without errors.

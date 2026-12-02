@@ -1,0 +1,274 @@
+# Planet look test mods (0.2.15 round): each effect on its own sample planets, as separate MO2 mods
+# that can all be active at once (no two touch the same .mat file).
+#   A Faster clouds     - atmosphere (cloud shell) FlowSpeed x4: Jemison, Volii Alpha, Niira, Hyla II
+#   B Atmosphere rim    - clouds stay dense to the limb (edge falloff) and light through when backlit:
+#                         Akila, Venus, Titan, Maheo
+#   C Water             - ocean ripple normal 0.02 -> 0.3 (Jemison); the same plus the planet's own cloud
+#                         flow map moving the ocean layer (Codos, experimental)
+#   D Colour detail     - land layers 2-4 get a tiling colour texture made from their relief (lighter
+#                         crests, darker hollows), tinted by the layer's own colour: Callisto, Washakie
+#   E Gas giant flow    - Jupiter's single layer moved by a cloud flow map (experimental)
+# C and D planets also carry the Surface Detail relief, so put these mods below Surface Detail.
+# Usage: python3 planetlook.py <materialsbeta.cdb> <survey.json> <out dir>
+import json, os, struct, subprocess, sys
+import numpy as np
+import matjson, planetdetail, detailnormal
+
+FOLDER = 'MATERIALS\\Layered\\LayeredMaterials\\HoudiniPlanets\\%s.mat'
+MODS = {
+    'A': 'PlanetsNotBalls - Test A Faster Clouds',
+    'B': 'PlanetsNotBalls - Test B Atmosphere Rim',
+    'C': 'PlanetsNotBalls - Test C Water',
+    'D': 'PlanetsNotBalls - Test D Colour Detail',
+    'E': 'PlanetsNotBalls - Test E Gas Giant Flow',
+}
+CLOUD_SPEED = 4.0
+OCEAN_NORMAL = '0.3'
+GAS_FLOWMAP = 'Data/Textures/Planets/HoudiniPlanets/AtmosphereMaps/Oceanic_02_Dense_FrameA_global_flow_normal.dds'
+COLOUR_TEX = 'Data/Textures/PlanetsNotBalls/PlanetDetail%s01_color.dds'
+COLOUR_SIZE = 1024
+
+
+def comp(o, cls, index=0):
+    for c in o.get('Components', []):
+        if c['Type'] == cls and c['Index'] == index:
+            return c
+    return None
+
+
+def put(o, c):
+    o['Components'] = [x for x in o['Components'] if not (x['Type'] == c['Type'] and x['Index'] == c['Index'])]
+    o['Components'].append(c)
+
+
+def objects(j):
+    return {o.get('ID', '<top>'): o for o in j['Objects']}
+
+
+def target(j, o, cls, index=0):
+    c = comp(o, cls, index)
+    return objects(j).get(c['Data']['ID']) if c and c['Data'].get('ID') else None
+
+
+def write(out, mod, name, j):
+    folder = os.path.join(out, MODS[mod], 'Materials', 'Layered', 'LayeredMaterials', 'HoudiniPlanets')
+    os.makedirs(folder, exist_ok=True)
+    j['Filename'] = FOLDER % name
+    with open(os.path.join(folder, name + '.mat'), 'w', newline='\n') as f:
+        f.write(json.dumps(j, indent=2))
+
+
+def atmosphere(db, body):
+    return db.material('HoudiniPlanet_%s_atmosphere' % body)
+
+
+def faster_clouds(db, body):
+    j = atmosphere(db, body)
+    c = comp(j['Objects'][0], 'BSMaterial::FlowSettingsComponent')
+    old = float(c['Data'].get('FlowSpeed', '0.02'))
+    c['Data']['FlowSpeed'] = '%g' % round(old * CLOUD_SPEED, 4)
+    return j, 'FlowSpeed %g -> %s' % (old, c['Data']['FlowSpeed'])
+
+
+def rim(db, body):
+    j = atmosphere(db, body)
+    top = j['Objects'][0]
+    e = comp(top, 'BSMaterial::EffectSettingsComponent')['Data']
+    e['BackLightingEnable'] = 'true'
+    e['BacklightingScale'] = '0.6'
+    e['BacklightingSharpness'] = '0'
+    e['BacklightingTransparencyFactor'] = '0.5'
+    f = comp(top, 'BSMaterial::LayeredEdgeFalloffComponent')['Data']
+    for k, vals in (('FalloffStartAngles', ['60', '0', '0']), ('FalloffStopAngles', ['89', '0', '0']),
+                    ('FalloffStartOpacities', ['1', '0', '0']), ('FalloffStopOpacities', ['0.85', '0', '0'])):
+        f[k] = {'Data': vals, 'ElementType': 'float', 'Type': '<collection>'}
+    return j, 'backlight 0.6, edge 60-89 deg, limb opacity 0.85'
+
+
+def planet_with_detail(db, survey, clues, body):
+    j, what = planetdetail.build(db, survey, clues, body)
+    if not j:
+        j = db.material('HoudiniPlanet_' + body)
+        what = 'no relief (%s)' % what
+    return j, what
+
+
+def water(db, survey, clues, body, flow):
+    j, what = planet_with_detail(db, survey, clues, body)
+    top = j['Objects'][0]
+    layer = target(j, top, 'BSMaterial::LayerID', 3)
+    mat = target(j, layer, 'BSMaterial::MaterialID')
+    ts = target(j, mat, 'BSMaterial::TextureSetID')
+    put(ts, {'Data': {'Value': OCEAN_NORMAL}, 'Index': 0, 'Type': 'BSMaterial::MaterialParamFloat'})
+    what += '; ocean normal 0.02 -> ' + OCEAN_NORMAL
+    if flow:
+        a = comp(atmosphere(db, body)['Objects'][0], 'BSMaterial::FlowSettingsComponent')['Data']
+        uv = comp(layer, 'BSMaterial::UVStreamID')['Data']['ID']
+        put(top, {'Data': {'FlowExtent': '0.04', 'FlowSpeed': '0.03', 'FlowIsAnimated': 'true',
+                           'TargetUVStream': {'Data': {'ID': uv}, 'Type': 'BSMaterial::UVStreamID'},
+                           'UVStreamTargetLayer': 'Layer4', 'ApplyFlowOnANMR': 'true',
+                           'FlowMap': a['FlowMap']},
+                  'Index': 0, 'Type': 'BSMaterial::FlowSettingsComponent', 'Version': 1})
+        what += '; ocean flow (' + a['FlowMap']['Data']['FileName'].rsplit('/', 1)[1] + ')'
+    return j, what
+
+
+def colour_name(var):
+    return ''.join(w.capitalize() for w in var.split('_'))
+
+
+def colour_detail(db, survey, clues, body, means):
+    j, what = planetdetail.build(db, survey, clues, body)
+    if not j:
+        return None, what, []
+    top = j['Objects'][0]
+    used = []
+    for part in what.split(', '):
+        li, var = int(part.split()[0][1:]), part.split()[1]
+        layer = target(j, top, 'BSMaterial::LayerID', li - 1)
+        mat = target(j, layer, 'BSMaterial::MaterialID')
+        ts = target(j, mat, 'BSMaterial::TextureSetID')
+        r = comp(ts, 'BSMaterial::TextureReplacement', 0)
+        if r:
+            r['Data']['Enabled'] = 'false'
+        put(ts, {'Data': {'FileName': COLOUR_TEX % colour_name(var)}, 'Index': 0, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2})
+        # the texture averages below 1: raise the layer's tint to keep its brightness
+        col = comp(mat, 'BSMaterial::Color')
+        if col:
+            v = col['Data']['Value']['Data']
+            rgb = [float(v[k]) for k in 'xyz']
+            k = min(1.0 / means[var], 1.0 / max(max(rgb), 1e-3))
+            for key, x in zip('xyz', rgb):
+                v[key] = '%g' % round(x * k, 4)
+        used.append(var)
+    return j, what + '; colour on ' + ', '.join('L' + p.split()[0][1:] for p in what.split(', ')), used
+
+
+# --- the tiling colour textures ---
+
+def srgb(lin):
+    return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(lin, 1 / 2.4) - 0.055)
+
+
+def albedo(var, seed=7, master=4096):
+    """Linear albedo from the same relief the normal map shows: crests lighter, hollows darker."""
+    h = detailnormal.KINDS[var](master, seed)
+    f = master // COLOUR_SIZE
+    h = h.reshape(COLOUR_SIZE, f, COLOUR_SIZE, f).mean((1, 3))
+    cav = detailnormal.norm(h - detailnormal.blur(h, 4.0))
+    a = 0.74 + 0.18 * np.tanh(h * 0.8) + 0.14 * np.tanh(cav * 1.2)
+    return np.clip(a, 0.3, 1.0)
+
+
+def bc1_gray(g):
+    """g: (H, W) 0..255 grey -> BC1 blocks (4-colour mode, grey endpoints)."""
+    hgt, wid = g.shape
+    b = g.reshape(hgt // 4, 4, wid // 4, 4).transpose(0, 2, 1, 3).reshape(-1, 16).astype(np.float64)
+    hi, lo = b.max(1), b.min(1)
+
+    def q565(v):
+        r = np.round(v * 31 / 255).astype(np.int64)
+        gg = np.round(v * 63 / 255).astype(np.int64)
+        return (r << 11) | (gg << 5) | r, r * 255 / 31.0
+    c0, v0 = q565(hi)
+    c1, v1 = q565(lo)
+    swap = c0 < c1
+    c0, c1 = np.where(swap, c1, c0), np.where(swap, c0, c1)
+    v0, v1 = np.where(swap, v1, v0), np.where(swap, v0, v1)
+    pal = np.stack([v0, v1, (2 * v0 + v1) / 3, (v0 + 2 * v1) / 3], 1)
+    idx = np.abs(b[:, :, None] - pal[:, None, :]).argmin(2)
+    idx = np.where((c0 == c1)[:, None], 0, idx).astype(np.uint32)
+    bits = np.zeros(len(b), dtype=np.uint32)
+    for t in range(16):
+        bits |= idx[:, t] << np.uint32(2 * t)
+    out = np.zeros(len(b), dtype=[('c0', '<u2'), ('c1', '<u2'), ('i', '<u4')])
+    out['c0'], out['c1'], out['i'] = c0, c1, bits
+    return out.tobytes()
+
+
+def write_colour_dds(path, lin):
+    levels = []
+    cur = lin
+    while True:
+        c = cur if cur.shape[0] >= 4 else np.tile(cur, (4 // cur.shape[0], 4 // cur.shape[0]))
+        levels.append(bc1_gray(np.clip(np.round(srgb(c) * 255), 0, 255)))
+        if cur.shape[0] == 1:
+            break
+        s = cur.shape[0] // 2
+        cur = cur.reshape(s, 2, s, 2).mean((1, 3))
+    size = lin.shape[0]
+    flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000
+    header = struct.pack('<4s7I44x', b'DDS ', 124, flags, size, size, len(levels[0]), 1, len(levels))
+    pixfmt = struct.pack('<2I4s5I', 32, 0x4, b'DX10', 0, 0, 0, 0, 0)
+    caps = struct.pack('<5I', 0x1000 | 0x8 | 0x400000, 0, 0, 0, 0)
+    dx10 = struct.pack('<5I', 72, 3, 0, 1, 0)   # BC1_UNORM_SRGB, 2D
+    with open(path, 'wb') as f:
+        f.write(header + pixfmt + caps + dx10)
+        for lv in levels:
+            f.write(lv)
+    return len(levels)
+
+
+# the reliefs planetdetail picks for Callisto and Washakie (checked below)
+COLOUR_VARIANTS = ['cratered', 'cratered_saturated', 'cratered_sparse', 'rock_dunes', 'rock_mesa', 'rock_lava']
+
+
+def main():
+    out = sys.argv[3]
+    # colour textures first, each relief in its own process (a 4096 relief next to the loaded
+    # database runs out of memory)
+    tex = os.path.join(out, MODS['D'], 'Textures', 'PlanetsNotBalls')
+    os.makedirs(tex, exist_ok=True)
+    means = {}
+    for var in COLOUR_VARIANTS:
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), '--colour', var,
+                            os.path.join(tex, 'PlanetDetail%s01_color.dds' % colour_name(var)),
+                            os.path.join(out, 'preview_%s.png' % var)], capture_output=True, text=True, check=True)
+        means[var] = float(r.stdout.split()[-1])
+    db = matjson.Db(sys.argv[1])
+    survey = json.load(open(sys.argv[2]))
+    rows = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[2])), 'layerclues.json')))
+    clues = {(b, l): (tuple(c) if c else None, f) for b, l, _, c, f in rows}
+    report = {}
+    for b in ('Jemison', 'Volii Alpha', 'Niira', 'Hyla II'):
+        j, w = faster_clouds(db, b)
+        write(out, 'A', 'HoudiniPlanet_%s_atmosphere' % b, j)
+        report['A ' + b] = w
+    for b in ('Akila', 'Venus', 'Titan', 'Maheo'):
+        j, w = rim(db, b)
+        write(out, 'B', 'HoudiniPlanet_%s_atmosphere' % b, j)
+        report['B ' + b] = w
+    for b, flow in (('Jemison', False), ('Codos', True)):
+        j, w = water(db, survey, clues, b, flow)
+        write(out, 'C', 'HoudiniPlanet_' + b, j)
+        report['C ' + b] = w
+    for b in ('Callisto', 'Washakie'):
+        j, w, used = colour_detail(db, survey, clues, b, means)
+        assert set(used) <= set(COLOUR_VARIANTS), used
+        write(out, 'D', 'HoudiniPlanet_' + b, j)
+        report['D ' + b] = w
+    j = db.material('HoudiniPlanet_Jupiter')
+    top = j['Objects'][0]
+    layer = target(j, top, 'BSMaterial::LayerID', 0)
+    uv = comp(layer, 'BSMaterial::UVStreamID')['Data']['ID']
+    put(top, {'Data': {'FlowExtent': '0.015', 'FlowSpeed': '0.02', 'FlowIsAnimated': 'true',
+                       'TargetUVStream': {'Data': {'ID': uv}, 'Type': 'BSMaterial::UVStreamID'},
+                       'UVStreamTargetLayer': 'Layer1', 'ApplyFlowOnANMR': 'true',
+                       'FlowMap': {'Data': {'FileName': GAS_FLOWMAP}, 'Type': 'BSMaterial::TextureFile', 'Version': 1}},
+              'Index': 0, 'Type': 'BSMaterial::FlowSettingsComponent', 'Version': 1})
+    write(out, 'E', 'HoudiniPlanet_Jupiter', j)
+    report['E Jupiter'] = 'layer 1 flow (Akila dense cloud flow map)'
+    json.dump(report, open(os.path.join(out, 'planetlook_report.json'), 'w'), indent=1)
+    for k, v in report.items():
+        print(k, '-', v)
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == '--colour':
+        a = albedo(sys.argv[2])
+        write_colour_dds(sys.argv[3], a)
+        from PIL import Image
+        Image.fromarray((srgb(a) * 255).astype(np.uint8)).save(sys.argv[4])
+        print(float(a.mean()))
+    else:
+        main()
