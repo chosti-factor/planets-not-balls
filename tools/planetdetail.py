@@ -3,14 +3,21 @@
 # its own Wrap UV stream; an anti-repeat mask breaks the tiling up. Oceans and gas giants are left
 # alone. Writes one .mat per planet, the game's own material with only these changes.
 # Usage: python3 planetdetail.py <materialsbeta.cdb> <survey.json> <out dir> [only,these,bodies]
+# (layerclues.json, the layers' colours and normal intensities, sits next to survey.json)
 import json, os, re, sys
 import matjson
 import crc
 
 TEX = 'Data/Textures/PlanetsNotBalls/'
-RELIEF = {'rock': TEX + 'PlanetDetailRock01_normal.dds',
-          'ice': TEX + 'PlanetDetailIce01_normal.dds',
-          'cratered': TEX + 'PlanetDetailCratered01_normal.dds'}
+VARIANTS = ['rock', 'rock_eroded', 'rock_mesa', 'rock_dunes', 'rock_lava',
+            'ice', 'ice_snow', 'ice_chaos', 'ice_pitted',
+            'cratered', 'cratered_sparse', 'cratered_saturated', 'cratered_dusty']
+
+
+def texture(variant):
+    return TEX + 'PlanetDetail%s01_normal.dds' % ''.join(w.capitalize() for w in variant.split('_'))
+
+
 MASK = TEX + 'PlanetDetailMask01_mask.dds'
 MASK_SCALE = ('7.31', '14.62')
 # Each layer its own scale, so where layers overlap their repeats don't line up (x:y = 1:2, the
@@ -21,11 +28,51 @@ UVSTREAMS = 'Data\\Materials\\Layered\\Root\\UVStreams.mat'
 
 
 def family(f):
-    m = re.match(r'(rock|ice|cratered)_\d+_(thermal|mixed)_normal', (f or '').lower())
-    return m.group(1) if m else None
+    m = re.match(r'(rock|ice|cratered)_(\d+)_(thermal|mixed)_normal', (f or '').lower())
+    return (m.group(1), int(m.group(2))) if m else (None, 0)
 
 
-def build(db, survey, body):
+def variant(fam, number, colour, intensity):
+    """The relief for one layer, from the clues the game's own material gives: the terrain family and
+    map number Bethesda picked, the layer's colour tint and its normal-map intensity."""
+    lum = sat = 0.0
+    warm = False
+    if colour:
+        r, g, b = colour
+        hi, lo = max(colour), min(colour)
+        lum = (r + g + b) / 3
+        sat = (hi - lo) / hi if hi > 0 else 0.0
+        warm = r > b + 0.08 and r >= g
+    # Rock layers rarely carry a colour, and their normal intensity follows the layer's place
+    # (surfaces 0.15-0.25, terrain 0.6-0.7), not the ground: the map number Bethesda picked
+    # (rock_01-10, ten terrain characters) chooses among the five rock reliefs.
+    if fam == 'rock':
+        if colour and warm and sat > 0.18 and lum > 0.35:
+            return 'rock_dunes'                    # sand-coloured
+        if colour and lum < 0.22:
+            return 'rock_lava'                     # dark basalt
+        return ['rock', 'rock_eroded', 'rock_mesa', 'rock_dunes', 'rock_lava'][(number - 1) % 5]
+    if fam == 'ice':
+        if (colour and lum > 0.6 and sat < 0.12) or (intensity is not None and intensity <= 0.1):
+            return 'ice_snow'                      # bright and clean, or very soft: snowfields
+        return ['ice', 'ice_chaos', 'ice_pitted'][(number - 1) % 3]
+    if fam == 'cratered':
+        if colour and lum < 0.3:
+            return 'cratered_sparse'               # dark plains, like the Moon's maria
+        if intensity is not None and intensity >= 0.7:
+            return 'cratered_saturated'
+        if intensity is not None and intensity <= 0.25:
+            return 'cratered_dusty'
+        return ['cratered', 'cratered_saturated', 'cratered_sparse', 'cratered', 'cratered_dusty'][(number - 1) % 5]
+    return None
+
+
+def jitter(body, layer):
+    """0.8-1.25: each planet's layers tile at their own size, so no two planets look alike."""
+    return 0.8 + 0.45 * ((crc.crc('%s|%d' % (body.lower(), layer)) % 1000) / 999.0)
+
+
+def build(db, survey, clues, body):
     name = 'HoudiniPlanet_' + body
     info = survey[body]
     if info['shader'] != '4LayerStandard' or not info['layers'] or not info['layers'][0]['name'].endswith('terrain'):
@@ -61,9 +108,11 @@ def build(db, survey, body):
         lay = info['layers'][li - 1] if li - 1 < len(info['layers']) else None
         if not lay or lay['name'].lower().endswith('ocean'):
             continue
-        fam = family(lay['files'].get('1'))
+        fam, number = family(lay['files'].get('1'))
         if not fam:
             continue
+        colour, intensity = clues.get((body, li), (None, None))
+        var = variant(fam, number, colour, intensity)
         layer = target(top, 'BSMaterial::LayerID', li - 1)
         mat = target(layer, 'BSMaterial::MaterialID') if layer else None
         ts = target(mat, 'BSMaterial::TextureSetID') if mat else None
@@ -73,13 +122,14 @@ def build(db, survey, body):
             continue   # parts not in this file, or shared: leave the layer as it is
         ts['Components'] = [c for c in ts.get('Components', []) if not (c['Type'] == 'BSMaterial::MRTextureFile' and c['Index'] == 1)
                             and c['Type'] != 'BSMaterial::TextureResolutionSetting']
-        ts['Components'].append({'Data': {'FileName': RELIEF[fam]}, 'Index': 1, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2})
+        ts['Components'].append({'Data': {'FileName': texture(var)}, 'Index': 1, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2})
         ts['Components'].append({'Data': {'ResolutionHint': 'Tiling'}, 'Index': 0, 'Type': 'BSMaterial::TextureResolutionSetting'})
-        sx, sy = SCALES[li]
+        k = jitter(body, li)
+        sx, sy = ('%g' % round(float(SCALES[li][0]) * k, 1), '%g' % round(float(SCALES[li][1]) * k, 1))
         uv['Components'] = [c for c in uv.get('Components', []) if c['Type'] not in ('BSMaterial::TextureAddressModeComponent', 'BSMaterial::Scale')]
         uv['Components'].append({'Data': {'Value': {'Data': {'x': sx, 'y': sy}, 'Type': 'XMFLOAT2'}}, 'Index': 0, 'Type': 'BSMaterial::Scale'})
         uv['Components'].append({'Data': {'Value': 'Wrap'}, 'Index': 0, 'Type': 'BSMaterial::TextureAddressModeComponent'})
-        done.append('L%d %s' % (li, fam))
+        done.append('L%d %s' % (li, var))
         blenders_on.append(li - 2)   # layer N is mixed in by blender N-1 (index N-2)
 
     if not done:
@@ -118,6 +168,7 @@ def build(db, survey, body):
 if __name__ == '__main__':
     db = matjson.Db(sys.argv[1])
     survey = json.load(open(sys.argv[2]))
+    clues = {(b, l): (tuple(c) if c else None, f) for b, l, _, c, f in json.load(open(sys.argv[2].replace('survey.json', 'layerclues.json')))}
     out = sys.argv[3]
     only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
     folder = os.path.join(out, 'Materials', 'Layered', 'LayeredMaterials', 'HoudiniPlanets')
@@ -126,7 +177,7 @@ if __name__ == '__main__':
     for body in sorted(survey):
         if only and body not in only:
             continue
-        j, what = build(db, survey, body)
+        j, what = build(db, survey, clues, body)
         report[body] = what
         if j:
             with open(os.path.join(folder, 'HoudiniPlanet_%s.mat' % body), 'w', newline='\n') as f:

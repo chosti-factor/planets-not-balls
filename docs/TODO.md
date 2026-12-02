@@ -116,6 +116,30 @@ Glitches reported in the 0.2.3 test, waiting on a clip and a check with the mod 
 - After the landing sequence the camera goes very wide on the ground (log: landing cinematic at
   10.8 m pulled the usual distance down to 11 m; the mod gave the camera back 4 s later).
 
+## Planet detail: sub-types (sample test 2)
+
+First sample (rock / ice / cratered only): "overall the results are great"; the user asked for
+variations so it's not 3-4 patterns on a thousand worlds. Now 13 reliefs (tools/detailnormal.py
+KINDS, strength per kind in STRENGTH): rock (rugged, eroded valleys, mesas and scarps, dunes, lava
+plains), ice (ridged lineae, snowfields, chaos plates, pitted), cratered (standard, young plains,
+saturated, dusty and worn). tools/planetdetail.py picks one per layer from the game's own clues:
+- rock: the map number Bethesda picked (rock_01-10) cycles through the five; a sand-coloured layer
+  gets dunes, a dark one lava (rock layers rarely carry a colour; their normal intensity follows the
+  layer's place, not the ground).
+- ice: bright and clean, or normal intensity <= 0.1: snowfields; else by map number.
+- cratered: dark colour (< 0.3): young plains like maria; intensity >= 0.7: saturated; <= 0.25:
+  dusty; else by map number.
+Each planet's layers also tile at their own size (0.8-1.25x, from the planet's name). All 1,464
+rocky worlds: 212 combinations. Counts: cratered_sparse 707, saturated 556, dusty 550, cratered 499,
+ice_snow 352, rock_eroded 306, dunes 293, mesa 293, rock 214, lava 203, ice_chaos 78, ice 60,
+ice_pitted 41.
+Sample (MO2 test mod): Jemison (lava, mesas), Akila and Codos (rugged, dunes), Washakie (dunes,
+mesas, lava), Rell (young plains x3), Europa (ridged, pitted), Ganymede (dunes, chaos, cratered),
+Callisto (cratered, saturated), Titan (dusty, snowfields), Miranda (chaos, snowfields, saturated),
+Io (mesas, dunes), Venus (mesas, eroded, dunes), Dione (snowfields, cratered, young plains).
+1. Does each read as its ground from orbit? Which need refining (too strong, too regular, wrong feel)?
+2. The choice rules: any world that clearly got the wrong kind (e.g. dunes on an icy moon)?
+
 ## Planet detail per kind of world and biome (sample test)
 
 Survey of all 1,814 planet materials (tools/planetsurvey.py): 1,464 rocky worlds (4LayerStandard,

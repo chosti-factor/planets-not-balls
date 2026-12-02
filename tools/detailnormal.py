@@ -108,7 +108,192 @@ def height_cratered(size, seed):
     return (out - out.mean()) / out.std()
 
 
-KINDS = {'rock': height, 'ice': height_ice, 'cratered': height_cratered}
+# ---- variations (0.2.7 test): sub-types of each kind ----
+
+def blur(h, sigma):
+    """Gaussian blur that wraps around the tile."""
+    size = h.shape[0]
+    f = np.fft.fftfreq(size)
+    g = np.exp(-2 * (np.pi * sigma) ** 2 * (f[None, :] ** 2 + f[:, None] ** 2))
+    return np.real(np.fft.ifft2(np.fft.fft2(h) * g))
+
+
+def norm(h):
+    return (h - h.mean()) / (h.std() + 1e-9)
+
+
+def waves(size, rng, cycles, direction, warp, profile_slip=0.75):
+    """Tileable parallel ridges (dunes, ripples): integer wave numbers along a direction, meandering
+    with a noise warp; asymmetric profile (gentle windward side, steep slip face)."""
+    a, b = direction
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32)
+    phase = (a * xs + b * ys) * cycles / size + warp
+    t = phase % 1.0
+    up = np.clip(t / profile_slip, 0, 1)
+    down = np.clip((1 - t) / (1 - profile_slip), 0, 1)
+    prof = np.minimum(up, down)
+    return prof * prof * (3 - 2 * prof)
+
+
+def height_rock_dunes(size, seed):
+    """Sandy worlds: soft swells and dune fields, with a crossing set of smaller ripples."""
+    rng = np.random.default_rng(seed)
+    swell = spectral(size, 4.6, rng, low=3)
+    warp1 = spectral(size, 4.2, rng, low=2) * 0.9
+    warp2 = spectral(size, 4.0, rng, low=3) * 0.6
+    d1 = blur(waves(size, rng, 9, (2, 1), warp1, 0.62), 4.0)
+    d2 = blur(waves(size, rng, 23, (1, -2), warp2, 0.55), 1.5)
+    fine = spectral(size, 3.4, rng, low=48)
+    return norm(swell * 0.6 + norm(d1) * 0.3 + norm(d2) * 0.08 + fine * 0.03)
+
+
+def height_rock_mesa(size, seed):
+    """Plateaus and mesas: stepped terraces with steep scarps, eroded at the edges."""
+    rng = np.random.default_rng(seed)
+    h = norm(spectral(size, 3.9, rng, low=5))
+    k = 0.6   # three or four levels across the tile's range
+    v = h * k
+    t = np.clip((v - np.floor(v) - 0.45) / 0.55, 0, 1)
+    stepped = (np.floor(v) + t * t * (3 - 2 * t)) / k
+    stepped = blur(stepped, 1.5)
+    rough = spectral(size, 3.3, rng, low=32)
+    return norm(stepped + rough * 0.04)
+
+
+def height_rock_eroded(size, seed):
+    """Eroded uplands: branching valleys cut into rolling ground."""
+    rng = np.random.default_rng(seed)
+    base = spectral(size, 4.2, rng, low=4)
+    v1 = blur(np.clip(1 - np.abs(spectral(size, 3.7, rng, low=6)), 0, None) ** 1.5, 3.0)
+    v2 = blur(np.clip(1 - np.abs(spectral(size, 3.4, rng, low=18)), 0, None) ** 1.5, 1.5)
+    fine = spectral(size, 3.2, rng, low=64)
+    return norm(base * 0.4 - norm(v1) * 0.8 - norm(v2) * 0.35 + fine * 0.04)
+
+
+def height_rock_lava(size, seed):
+    """Volcanic plains: overlapping lobes of old flows with smooth tops and steep fronts, wrinkle ridges."""
+    rng = np.random.default_rng(seed)
+    h = np.zeros((size, size))
+    for i in range(5):
+        warp = spectral(size, 3.8, rng, low=4)
+        n = spectral(size, 3.6, rng, low=5) + warp * 0.6
+        h += np.clip((n - rng.uniform(-0.3, 0.6)) / 0.25, 0, 1) * rng.uniform(0.5, 1.0)
+    wrinkles = (1 - np.abs(spectral(size, 3.2, rng, low=10))) ** 6
+    fine = spectral(size, 3.0, rng, low=64)
+    return norm(blur(h, 2.0) + norm(wrinkles) * 0.08 + fine * 0.03)
+
+
+def height_ice_snow(size, seed):
+    """Snowfields: very soft swells, wind-carved ripples (sastrugi), almost no edges."""
+    rng = np.random.default_rng(seed)
+    swell = spectral(size, 4.8, rng, low=3)
+    warp = spectral(size, 4.2, rng, low=3) * 0.5
+    rip = blur(waves(size, rng, 35, (3, 1), warp * 2.0, 0.6), 1.5)
+    fine = spectral(size, 3.6, rng, low=40)
+    return norm(swell + norm(rip) * 0.03 + fine * 0.03)
+
+
+def voronoi(size, rng, n):
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32)
+    pts = rng.uniform(0, size, (n, 2))
+    d1 = np.full((size, size), 1e9, np.float32)
+    d2 = np.full((size, size), 1e9, np.float32)
+    idx = np.zeros((size, size), np.int32)
+    for i, (py, px) in enumerate(pts):
+        dd = np.hypot(torus_delta(ys, py, size), torus_delta(xs, px, size))
+        closer = dd < d1
+        d2 = np.where(closer, d1, np.minimum(d2, dd))
+        idx = np.where(closer, i, idx)
+        d1 = np.where(closer, dd, d1)
+    return d1, d2, idx, pts
+
+
+def height_ice_chaos(size, seed):
+    """Chaos terrain: broken ice plates, each tilted and lifted a little, in a frozen matrix."""
+    rng = np.random.default_rng(seed)
+    d1, d2, idx, pts = voronoi(size, rng, 70)
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32)
+    n = len(pts)
+    tilt = rng.normal(0, 0.004, (n, 2))
+    lift = rng.normal(0, 0.6, n)
+    dy = torus_delta(ys, pts[idx, 0], size)
+    dx = torus_delta(xs, pts[idx, 1], size)
+    plates = lift[idx] + tilt[idx, 0] * dy + tilt[idx, 1] * dx
+    gap = d2 - d1
+    plates = plates * np.clip(gap / 10.0, 0, 1)          # sink into the matrix at the edges
+    matrix = spectral(size, 3.4, rng, low=24) * 0.1
+    return norm(blur(plates, 1.0) + matrix + spectral(size, 4.4, rng, low=3) * 0.3)
+
+
+def height_ice_pitted(size, seed):
+    """Pitted ice: dense fields of small rimless pits and knobs over gentle swells."""
+    rng = np.random.default_rng(seed)
+    h = spectral(size, 4.4, rng, low=4) * 0.5
+    n = 5000
+    radii = np.clip(2.0 * (1 - rng.random(n)) ** (-1 / 2.2), 2.0, 18)
+    for (cy, cx), r in zip(rng.uniform(0, size, (n, 2)), radii):
+        R = int(r * 1.6) + 2
+        ys = np.arange(int(cy) - R, int(cy) + R + 1) % size
+        xs = np.arange(int(cx) - R, int(cx) + R + 1) % size
+        gy, gx = np.meshgrid(np.arange(int(cy) - R, int(cy) + R + 1) - cy, np.arange(int(cx) - R, int(cx) + R + 1) - cx, indexing='ij')
+        q = np.hypot(gy, gx) / r
+        w = np.clip(1 - q, 0, 1)
+        h[np.ix_(ys, xs)] -= w * w * (3 - 2 * w) * 0.12 * r ** 0.7 * (1 if rng.random() < 0.85 else -0.7)
+    return norm(h + spectral(size, 3.2, rng, low=64) * 0.03 * h.std())
+
+
+def height_cratered_saturated(size, seed):
+    """Ancient highlands: saturated with overlapping, worn craters, then fresh small ones."""
+    old = blur(height_cratered(size, seed), 2.5)
+    rng = np.random.default_rng(seed + 100)
+    young = height_cratered_population(size, rng, 3000, 2.0, size / 40)
+    return norm(old * 0.8 + young * 0.5)
+
+
+def height_cratered_population(size, rng, n, rmin, rmax):
+    h = np.zeros((size, size))
+    radii = np.clip(rmin * (1 - rng.random(n)) ** (-1 / 1.5), rmin, rmax)
+    for (cy, cx), r in sorted(zip(rng.uniform(0, size, (n, 2)), radii), key=lambda t: -t[1]):
+        R = int(r * 2.2) + 2
+        ys = np.arange(int(cy) - R, int(cy) + R + 1) % size
+        xs = np.arange(int(cx) - R, int(cx) + R + 1) % size
+        gy, gx = np.meshgrid(np.arange(int(cy) - R, int(cy) + R + 1) - cy, np.arange(int(cx) - R, int(cx) + R + 1) - cx, indexing='ij')
+        q = np.hypot(gy, gx) / r
+        depth = 0.25 * r ** 0.8
+        w = np.clip((q - 0.3) / 0.7, 0, 1)
+        bowl = -(1 - w * w * (3 - 2 * w)) * depth
+        rim = 0.3 * depth * np.exp(-((q - 1) / 0.28) ** 2)
+        skirt = 0.12 * depth * np.minimum(1.0, np.maximum(q, 1e-3) ** -3) * np.clip((2.1 - q) / 0.7, 0, 1)
+        h[np.ix_(ys, xs)] += bowl + rim + skirt
+    return norm(h)
+
+
+def height_cratered_sparse(size, seed):
+    """Young plains (maria): smooth ground with wrinkle ridges and scattered fresh craters."""
+    rng = np.random.default_rng(seed)
+    plains = spectral(size, 4.6, rng, low=3) * 0.25
+    wrinkles = (1 - np.abs(spectral(size, 3.6, rng, low=6))) ** 8
+    craters = height_cratered_population(size, rng, 500, 2.5, size / 30)
+    return norm(plains + norm(wrinkles) * 0.1 + craters * 0.6 + spectral(size, 3.2, rng, low=64) * 0.02)
+
+
+def height_cratered_dusty(size, seed):
+    """Dusty, worn craters: soft rims half buried in regolith."""
+    h = blur(height_cratered(size, seed), 5.0)
+    rng = np.random.default_rng(seed + 7)
+    return norm(h + spectral(size, 4.2, rng, low=4) * 0.4)
+
+
+# How strong each relief is (the normal map's typical slope): soft kinds low, rough ones high.
+STRENGTH = {'rock': 0.45, 'ice': 0.4, 'cratered': 0.45, 'rock_dunes': 0.22, 'rock_mesa': 0.45,
+            'rock_eroded': 0.45, 'rock_lava': 0.4, 'ice_snow': 0.18, 'ice_chaos': 0.4,
+            'ice_pitted': 0.35, 'cratered_saturated': 0.5, 'cratered_sparse': 0.35, 'cratered_dusty': 0.28}
+
+KINDS = {'rock': height, 'ice': height_ice, 'cratered': height_cratered,
+         'rock_dunes': height_rock_dunes, 'rock_mesa': height_rock_mesa, 'rock_eroded': height_rock_eroded,
+         'rock_lava': height_rock_lava, 'ice_snow': height_ice_snow, 'ice_chaos': height_ice_chaos,
+         'ice_pitted': height_ice_pitted, 'cratered_saturated': height_cratered_saturated,
+         'cratered_sparse': height_cratered_sparse, 'cratered_dusty': height_cratered_dusty}
 
 
 def normals(h, strength):
@@ -247,7 +432,7 @@ if __name__ == '__main__':
         kind = sys.argv[2]
         size = int(sys.argv[5]) if len(sys.argv) > 5 else 2048
         seed = int(sys.argv[6]) if len(sys.argv) > 6 else 7
-        strength = float(sys.argv[7]) if len(sys.argv) > 7 else 0.45
+        strength = float(sys.argv[7]) if len(sys.argv) > 7 else STRENGTH[kind]
         n = normals(KINDS[kind](size, seed), strength)
         print(sys.argv[3], kind, size, 'mips', write_dds(sys.argv[3], n))
         if len(sys.argv) > 4 and sys.argv[4] != '-':
