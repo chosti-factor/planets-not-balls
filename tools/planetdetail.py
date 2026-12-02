@@ -104,6 +104,7 @@ def build(db, survey, clues, body):
 
     done = []
     blenders_on = []
+    used = set()
     for li in (2, 3, 4):
         lay = info['layers'][li - 1] if li - 1 < len(info['layers']) else None
         if not lay or lay['name'].lower().endswith('ocean'):
@@ -113,6 +114,14 @@ def build(db, survey, clues, body):
             continue
         colour, intensity = clues.get((body, li), (None, None))
         var = variant(fam, number, colour, intensity)
+        # 0.2.7 test 3: one planet never repeats a relief: a layer whose pick is already in use on
+        # this planet takes the next one of its kind.
+        family_list = [v for v in VARIANTS if v.split('_')[0] == fam]
+        while var in used and len(used) < len(family_list) + 3:
+            var = family_list[(family_list.index(var) + 1) % len(family_list)]
+            if all(v in used for v in family_list):
+                break
+        used.add(var)
         layer = target(top, 'BSMaterial::LayerID', li - 1)
         mat = target(layer, 'BSMaterial::MaterialID') if layer else None
         ts = target(mat, 'BSMaterial::TextureSetID') if mat else None

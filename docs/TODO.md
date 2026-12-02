@@ -129,8 +129,10 @@ saturated, dusty and worn). tools/planetdetail.py picks one per layer from the g
 - ice: bright and clean, or normal intensity <= 0.1: snowfields; else by map number.
 - cratered: dark colour (< 0.3): young plains like maria; intensity >= 0.7: saturated; <= 0.25:
   dusty; else by map number.
-Each planet's layers also tile at their own size (0.8-1.25x, from the planet's name). All 1,464
-rocky worlds: 212 combinations. Counts: cratered_sparse 707, saturated 556, dusty 550, cratered 499,
+Each planet's layers also tile at their own size (0.8-1.25x, from the planet's name), and one planet
+never repeats a relief (a layer whose pick is in use takes the next of its kind; the user's call).
+All 1,464 rocky worlds: 160 combinations, none with a repeat. Size: 1,464 .mat files 49 MB, 13
+reliefs + mask 73 MB, 122 MB installed, about 75 MB zipped (BC5 barely compresses). Counts: cratered_sparse 707, saturated 556, dusty 550, cratered 499,
 ice_snow 352, rock_eroded 306, dunes 293, mesa 293, rock 214, lava 203, ice_chaos 78, ice 60,
 ice_pitted 41.
 Sample (MO2 test mod): Jemison (lava, mesas), Akila and Codos (rugged, dunes), Washakie (dunes,
