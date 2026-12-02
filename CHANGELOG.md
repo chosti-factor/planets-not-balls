@@ -6,6 +6,7 @@
 - With nothing selected, the approach camera now uses the ship HUD's own list of tracked
   targets: every ship and station the HUD tracks, measured from your ship, and the nearest one
   ahead wins (or around you, with the experimental option). Your selected target still wins.
+- The course you lock in cruise mode counts like a selected target (the HUD marks it).
 - Stations are told from ships by their names in that list (The Eye counted as a ship in 0.2.14).
 - The log lists the tracked targets when they change ("HUD tracked targets (N): ...").
 

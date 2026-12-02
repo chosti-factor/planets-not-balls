@@ -1073,7 +1073,7 @@ namespace PNB::ShipCamera
 		// record. Its fields (0x20-byte UI values, the number at +0x18), from the record's
 		// constructor: uniqueID +0x40 (the target's form ID: The Eye's 00012894 in the dump),
 		// handle +0x60, name +0x80, uTargetType +0xA0, isInfoTarget +0xC0, bIsHoverTarget +0xE0,
-		// bIsCelestialParentBody +0x1C0, iLevel +0x280.
+		// bIsCelestialParentBody +0x1C0, iLevel +0x280, bIsCruiseTargetLock +0x3E0.
 		constexpr std::size_t    kTrackedSize = 0x430;
 		constexpr std::ptrdiff_t kTrackedBegin = 0x88;
 
@@ -1085,6 +1085,7 @@ namespace PNB::ShipCamera
 			bool          info{ false };
 			bool          hover{ false };
 			bool          celestial{ false };
+			bool          cruise{ false };  // bIsCruiseTargetLock (+0x3E0): the course locked in cruise mode
 		};
 
 		// False if the list isn't there or doesn't look right.
@@ -1128,6 +1129,10 @@ namespace PNB::ShipCamera
 				b = 0;
 				ReadBytes(e + 0x1C0 + 0x18, &b, 1);
 				t.celestial = b != 0;
+				b = 0;
+				ReadBytes(e + 0x3E0 + 0x18, &b, 1);
+				t.cruise = b != 0;
+				t.info = t.info || t.cruise;  // the cruise course counts like a selected target
 				a_out.push_back(t);
 			}
 			return true;
@@ -1323,7 +1328,7 @@ namespace PNB::ShipCamera
 					const Tracked*     bestT = nullptr;
 					for (const auto& t : tracked) {
 						list += std::format("{}{:08X} '{}' type {}{}{}{}", list.empty() ? "" : "; ", t.formID, static_cast<const char*>(t.name), t.type,
-							t.celestial ? " planet/moon" : "", t.info ? " selected" : "", t.hover ? " hovered" : "");
+							t.celestial ? " planet/moon" : "", t.cruise ? " cruise course" : t.info ? " selected" : "", t.hover ? " hovered" : "");
 						if (t.celestial || (t.formID && !t.name[0])) {
 							// A planet or moon: its distance from the HUD's distances list, by name (experiment).
 							const float d = t.celestial ? HudDistanceByName(t.name) : -1.0f;
