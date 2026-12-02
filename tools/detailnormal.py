@@ -275,13 +275,89 @@ def height_cratered_population(size, rng, n, rmin, rmax):
     return norm(h)
 
 
+def harmonics(ang, rng, kmax, amp, slope=0.6):
+    """A random wobble around a circle: sum of sines of 2..kmax lobes, weaker as they get finer."""
+    out = np.zeros_like(ang)
+    for k in range(2, kmax + 1):
+        out += rng.normal(0, amp / k ** slope) * np.sin(k * ang + rng.uniform(0, 2 * np.pi))
+    return out
+
+
+def irregular_craters(size, rng, n, rmin, rmax, warp, power=1.5, depth_scale=1.0):
+    """Fresh craters that don't look stamped: scalloped, out-of-round rims of uneven height, some
+    elongated (oblique hits), lobed ejecta, varied depth, flat floors and central peaks on the big
+    ones, and a few worn ones. warp: a tileable field that wobbles every rim a little more."""
+    h = np.zeros((size, size))
+    radii = np.clip(rmin * (1 - rng.random(n)) ** (-1 / power), rmin, rmax)
+    centres = rng.uniform(0, size, (n, 2))
+    for (cy, cx), r in sorted(zip(centres, radii), key=lambda t: -t[1]):
+        oblique = rng.random() < 0.12
+        e = rng.uniform(1.4, 2.2) if oblique else rng.uniform(1.0, 1.2)
+        R = int(r * 2.9 * e) + 3
+        ys = np.arange(int(cy) - R, int(cy) + R + 1) % size
+        xs = np.arange(int(cx) - R, int(cx) + R + 1) % size
+        gy, gx = np.meshgrid(np.arange(int(cy) - R, int(cy) + R + 1) - cy, np.arange(int(cx) - R, int(cx) + R + 1) - cx, indexing='ij')
+        t = rng.uniform(0, np.pi)
+        u = (gx * np.cos(t) + gy * np.sin(t)) / e
+        v = -gx * np.sin(t) + gy * np.cos(t)
+        ang = np.arctan2(v, u)
+        shape = 1 + harmonics(ang, rng, 9, 0.055) + 0.05 * warp[np.ix_(ys, xs)]
+        q = np.hypot(u, v) / (r * np.maximum(shape, 0.6))
+        worn = rng.random() < 0.2
+        depth = 0.25 * (r / px(size)) ** 0.8 * depth_scale * rng.uniform(0.6, 1.2) * (0.45 if worn else 1.0)
+        big = r > 9 * px(size)
+        f0 = 0.35 if big else 0.08                      # small craters are bowls, big ones have flat floors
+        w = np.clip((q - f0) / (1 - f0), 0, 1)
+        bowl = -(1 - w * w * (3 - 2 * w)) * depth
+        if big and rng.random() < 0.7:                  # central peak
+            bowl += 0.35 * depth * np.exp(-(q / rng.uniform(0.12, 0.2)) ** 2)
+        rim_h = np.clip(1 + harmonics(ang, rng, 10, 0.5, 0.5), 0.25, 1.7)
+        rim_w = 0.4 if worn else 0.24
+        rim_h = 1 + (rim_h - 1) * np.clip(q / 0.7, 0, 1)
+        rim = 0.3 * depth * rim_h * np.exp(-((q - 1) / rim_w) ** 2)
+        lobes = np.clip(1 + harmonics(ang + 0.5, rng, 10, 0.6, 0.5), 0.2, 1.8)
+        if oblique:                                     # butterfly ejecta: little up- and downrange
+            lobes *= 0.25 + 0.75 * np.abs(np.sin(ang)) ** 0.7
+        reach = 1.7 + 0.35 * lobes
+        skirt = 0.12 * depth * lobes * np.minimum(1.0, np.maximum(q, 1e-3) ** -2.5) * np.clip((reach - q) / 0.6, 0, 1)
+        outside = np.clip((q - 0.85) / 0.25, 0, 1)
+        skirt *= outside * outside * (3 - 2 * outside)   # lobes only outside the rim: no spokes in the bowl
+        patch = h[np.ix_(ys, xs)]
+        tt = np.clip((1.05 - q) / 0.45, 0, 1)
+        inner = tt * tt * (3 - 2 * tt)
+        h[np.ix_(ys, xs)] = patch * (1 - inner) + bowl + rim + skirt
+        if big and rng.random() < 0.6:                  # a short chain of secondaries thrown downrange
+            a0 = rng.uniform(0, 2 * np.pi)
+            for j in range(rng.integers(3, 8)):
+                d = r * rng.uniform(2.2, 4.5)
+                a = a0 + rng.normal(0, 0.25)
+                sy, sx = cy + d * np.sin(a), cx + d * np.cos(a)
+                sr = r * rng.uniform(0.06, 0.14)
+                SR = int(sr * 2.5) + 2
+                sys_ = np.arange(int(sy) - SR, int(sy) + SR + 1) % size
+                sxs = np.arange(int(sx) - SR, int(sx) + SR + 1) % size
+                py, pxx = np.meshgrid(np.arange(int(sy) - SR, int(sy) + SR + 1) - sy, np.arange(int(sx) - SR, int(sx) + SR + 1) - sx, indexing='ij')
+                su = (pxx * np.cos(a) + py * np.sin(a)) / 1.6   # stretched along the throw
+                sv = -pxx * np.sin(a) + py * np.cos(a)
+                sq = np.hypot(su, sv) / sr
+                sd = 0.15 * (sr / px(size)) ** 0.8
+                h[np.ix_(sys_, sxs)] += -sd * np.exp(-(sq / 0.7) ** 2) + 0.25 * sd * np.exp(-((sq - 1) / 0.3) ** 2)
+    return h
+
+
 def height_cratered_sparse(size, seed):
-    """Young plains (maria): smooth ground with wrinkle ridges and scattered fresh craters."""
+    """Young plains (maria): low rolling ground with wrinkle ridges, a sprinkle of tiny pits, and
+    scattered fresh craters that are irregular rather than round bubbles."""
     rng = np.random.default_rng(seed)
-    plains = spectral(size, 4.6, rng, low=3) * 0.25
-    wrinkles = (1 - np.abs(spectral(size, 3.6, rng, low=6))) ** 8
-    craters = height_cratered_population(size, rng, 500, 2.5 * px(size), size / 30)
-    return norm(plains + norm(wrinkles) * 0.1 + craters * 0.6 + spectral(size, 3.2, rng, low=64) * 0.02)
+    plains = spectral(size, 3.8, rng, low=3)
+    wrinkles = (1 - np.abs(spectral(size, 3.4, rng, low=5))) ** 10
+    warp = spectral(size, 2.6, rng, low=10)
+    warp = warp / warp.std()
+    craters = irregular_craters(size, rng, 420, 2.5 * px(size), size / 26, warp)
+    tiny = irregular_craters(size, rng, 2500, 1.1 * px(size), 3.0 * px(size), warp, power=2.0, depth_scale=0.5)
+    c = craters / craters.std()
+    return norm(plains * 0.35 + norm(wrinkles) * 0.18 + c * 0.6 + tiny / tiny.std() * 0.08
+                + spectral(size, 3.0, rng, low=48) * 0.05)
 
 
 def height_cratered_dusty(size, seed):
