@@ -174,6 +174,24 @@ namespace PNB
 		ReadInto(L"Cruise", L"fZoom", cruise.zoom, 1.0f, 8.0f);
 		ReadInto(L"Cruise", L"fPlanetScale", cruise.planetScale, 1.0f, 20.0f);
 
+		ReadInto(L"Approach", L"bEnabled", approach.enabled);
+		ReadInto(L"Approach", L"fZoom", approach.closeUp.zoom, 1.0f, 8.0f);
+		ReadInto(L"Approach", L"fPlanetScale", approach.closeUp.planetScale, 1.0f, 20.0f);
+		{
+			bool anyDirection = approach.objects == 2;
+			ReadInto(L"Approach", L"bAnyDirection", anyDirection);
+			approach.objects = anyDirection ? 2 : 1;
+		}
+		ReadInto(L"Approach", L"fAheadAngle", approach.aheadAngle, 5.0f, 90.0f);
+		ReadInto(L"Approach", L"fMinStructureRadius", approach.minStructureRadius, 0.0f, 1000.0f);
+		for (auto [kind, prefix] : { std::pair{ &approach.ships, L"Ships" }, std::pair{ &approach.stations, L"Stations" }, std::pair{ &approach.planets, L"Planets" } }) {
+			const std::wstring p{ prefix };
+			ReadInto(L"Approach", (L"b" + p).c_str(), kind->enabled);
+			ReadInto(L"Approach", (L"f" + p + L"Approach").c_str(), kind->approach, 1.0f, 1000000.0f);
+			ReadInto(L"Approach", (L"f" + p + L"Close").c_str(), kind->close, 0.0f, 1000000.0f);
+			kind->close = std::min(kind->close, kind->approach * 0.99f);
+		}
+
 		ReadInto(L"Cockpit", L"fCockpitRadius", cockpitRadius, 0.5f, 20.0f);
 
 		ReadInto(L"Ship", L"fModelScale", shipModelScale, 0.05f, 4.0f);
@@ -225,6 +243,12 @@ namespace PNB
 		REX::INFO("  turning follows the zoom outside combat {:.0f}% ({} setting(s))", turningFollowsZoom * 100.0f, turningSettings.size());
 		REX::INFO("  in combat: {} - zoom x{:.2f}, planets x{:.2f}", combat.enabled ? "its own camera" : "the flight camera", combat.zoom, combat.planetScale);
 		REX::INFO("  in cruise mode: {} - zoom x{:.2f}, planets x{:.2f}", cruise.enabled ? "its own camera" : "the flight camera", cruise.zoom, cruise.planetScale);
+		REX::INFO("  approach: {} - close-up camera zoom x{:.2f}, planets x{:.2f}; {}; ships {} {:.0f}-{:.0f} m, stations and structures {} {:.0f}-{:.0f} m, planets and moons {} {:.0f}-{:.0f} km",
+			approach.enabled ? "on" : "off", approach.closeUp.zoom, approach.closeUp.planetScale,
+			approach.objects == 2 ? "nearest object in any direction (experimental)" : std::format("your locked target, or the nearest object within {:.0f} degrees ahead", approach.aheadAngle),
+			approach.ships.enabled ? "on" : "off", approach.ships.approach, approach.ships.close,
+			approach.stations.enabled ? "on" : "off", approach.stations.approach, approach.stations.close,
+			approach.planets.enabled ? "on" : "off", approach.planets.approach, approach.planets.close);
 		REX::INFO("  ship model scale x{:.2f}; {} game INI override(s) while flying; zoom through {}", shipModelScale, gameIni.size(),
 			zoomThroughSetFov ? "the game's set-FOV (experimental)" : "the game's ship lens setting");
 	}

@@ -43,6 +43,22 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.8: approach camera, ship model
+
+Install the 0.2.8 test build (the 0.2.7 one was never installed: the 12-02 log says 0.2.6).
+1. Fly towards a station (Akila's staryard, the Den, the Eye). From 3,000 m the camera should ease
+   towards the close-up numbers (x1 zoom, x1 planets: the game's camera) and be there by 500 m.
+   Log: "Approach: station or structure ... m away ... % of the way to the close-up camera".
+2. Same with another ship (1,500 m to 200 m). Log: "Approach: ship ...".
+3. First log line in each space: "Approach: your ship (...) is in its cell's list" and "this space
+   has N reference(s): X ship(s) ...". If it says "isn't", or 0 references, the cell's list isn't
+   where CommonLibSF puts it and nothing will be found.
+4. Asteroids, debris or wrecks picked up as structures? (form type and size are in the log line).
+5. Experimental: bAnyDirection=1 (F1: "Nearest object in any direction").
+6. Ship model size (F1 > Testing > Ship model, e.g. x1.5): does the ship look bigger now?
+   Log: "Ship model shown at x1.50".
+Still to find in the game: the locked target, and planets' distances.
+
 ## Test 0.2.7: transitions between flight modes
 
 The 0.2.6 session (Codos fine, no crash; status kept on screen; "transitions not as smooth as

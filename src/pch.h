@@ -19,6 +19,7 @@
 #include "RE/N/NiNode.h"
 #include "RE/P/PlayerCamera.h"
 #include "RE/P/PlayerCharacter.h"
+#include "RE/T/TESObjectCELL.h"
 #include "RE/T/TESObjectREFR.h"
 #include "RE/U/UI.h"
 

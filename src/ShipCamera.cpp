@@ -177,6 +177,10 @@ namespace PNB::ShipCamera
 		std::atomic<float> g_distanceNow{ 1.0f };      // the eased planets-vs-ship scale, for the on-screen message
 		std::atomic_bool   g_inCombat{ false };        // you're in combat (main thread, the game's own check)
 		std::atomic_bool   g_inCruise{ false };        // the game's cruise mode is on (main thread)
+		// Approach (0.2.8): how far the flight camera is towards set 2 (0..1), from the main thread's
+		// look at what your ship faces; and the target zoom the camera eases to, for the message.
+		std::atomic<float> g_approachT{ 0.0f };
+		std::atomic<float> g_targetZoom{ 1.0f };
 
 		// Cruise mode (0.2.5): Papyrus Game.IsCruiseModeActive() (ID 1016812) is
 		// "movzx eax, byte [rip+x]; ret": the flag is read from that byte. Checked before use.
@@ -339,7 +343,18 @@ namespace PNB::ShipCamera
 			// travel), or cruise mode's in cruise (flight; 0.2.5).
 			const bool combat = s.combat.enabled && g_inCombat.load(std::memory_order_relaxed) && a_view != View::kAction;
 			const bool cruise = !combat && s.cruise.enabled && g_inCruise.load(std::memory_order_relaxed) && a_view == View::kFlight;
-			const auto& target = combat ? s.combat : cruise ? s.cruise : vs;
+			ViewSettings target = combat ? s.combat : cruise ? s.cruise : vs;
+			// Approach (0.2.8): flight and cruise blend towards the close-up numbers as your ship
+			// nears what it faces (by ratio, so x4 to x1 passes x2 halfway). Combat still wins.
+			if (!combat && a_view == View::kFlight && s.approach.enabled) {
+				const float t = std::clamp(g_approachT.load(std::memory_order_relaxed), 0.0f, 1.0f);
+				if (t > 0.0f) {
+					const auto& c = s.approach.closeUp;
+					target.zoom = std::pow(target.zoom, 1.0f - t) * std::pow(c.zoom, t);
+					target.planetScale = std::pow(target.planetScale, 1.0f - t) * std::pow(c.planetScale, t);
+				}
+			}
+			g_targetZoom.store(target.Zoom(), std::memory_order_relaxed);
 			if (combat != g_own.combat || cruise != g_own.cruise) {
 				const bool wasCombat = g_own.combat;
 				g_own.combat = combat;
@@ -404,8 +419,8 @@ namespace PNB::ShipCamera
 
 		struct ScaledShip
 		{
-			RE::NiPointer<RE::NiAVObject> root;
-			float                         original{ 1.0f };
+			RE::NiPointer<RE::NiAVObject>                                root;
+			std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, float>> children;  // each part and its own scale
 		};
 		ScaledShip g_scaled;
 
@@ -508,20 +523,246 @@ namespace PNB::ShipCamera
 			}
 		}
 
+		// 0.2.8: the root's own scale did nothing on screen (0.2.7 test: x1.64 logged, the ship looked
+		// the same; the game writes the ship root's world transform itself). The parts under it are
+		// scaled instead, about the ship's origin.
 		void ScaleShip(RE::NiAVObject* a_shipRoot, bool a_active, float a_scale)
 		{
-			if (g_scaled.root && (!a_active || g_scaled.root.get() != a_shipRoot)) {
-				g_scaled.root->local.scale = g_scaled.original;
-				REX::INFO("Ship model back to its own size");
+			const auto restore = [](const char* a_why) {
+				for (auto& [child, original] : g_scaled.children) {
+					if (child) {
+						child->local.scale = original;
+					}
+				}
+				g_scaled.children.clear();
 				g_scaled.root.reset();
+				REX::INFO("Ship model back to its own size ({})", a_why);
+			};
+			if (g_scaled.root && (!a_active || g_scaled.root.get() != a_shipRoot)) {
+				restore(!a_active ? "off" : "another ship");
 			}
-			if (a_active && a_shipRoot && !g_scaled.root) {
+			if (!a_active || !a_shipRoot) {
+				return;
+			}
+			if (!IsClass(a_shipRoot, ".?AVNiNode@@") && !IsClass(a_shipRoot, ".?AVBSFadeNode@@")) {
+				static bool warned = false;
+				if (!warned) {
+					warned = true;
+					REX::WARN("Ship model: your ship's root is a {}, not a node; can't scale it", ClassName(a_shipRoot));
+				}
+				return;
+			}
+			if (!g_scaled.root) {
 				g_scaled.root.reset(a_shipRoot);
-				g_scaled.original = a_shipRoot->local.scale;
 				REX::INFO("Ship model shown at x{:.2f} (third-person flight only; it still collides and docks at its real size)", a_scale);
 			}
-			if (g_scaled.root) {
-				g_scaled.root->local.scale = g_scaled.original * a_scale;
+			// Parts can come and go (a rebuilt ship): new ones are added as they appear.
+			for (auto& childPtr : static_cast<RE::NiNode*>(a_shipRoot)->children) {
+				auto* child = childPtr.get();
+				if (!child) {
+					continue;
+				}
+				auto it = std::ranges::find_if(g_scaled.children, [&](const auto& c) { return c.first.get() == child; });
+				if (it == g_scaled.children.end()) {
+					g_scaled.children.emplace_back(RE::NiPointer<RE::NiAVObject>(child), child->local.scale);
+					it = std::prev(g_scaled.children.end());
+				}
+				child->local.scale = it->second * a_scale;
+			}
+		}
+
+		// ---- approach (0.2.8): what your ship faces, and how close it is ----
+
+		// The cell's references, copied out under a guard (raw pointers only: nothing here to unwind).
+		std::size_t CollectRefs(RE::TESObjectCELL* a_cell, RE::TESObjectREFR** a_out, std::size_t a_max)
+		{
+			__try {
+				const auto& refs = a_cell->references;
+				if (refs.size() > 200000) {
+					return 0;  // not a list: the layout isn't what CommonLibSF says
+				}
+				const std::size_t n = std::min<std::size_t>(refs.size(), a_max);
+				std::size_t       kept = 0;
+				for (std::size_t i = 0; i < n; ++i) {
+					auto* ref = refs[i].get();
+					// Only references that say they're in this cell (a check that the list is one).
+					if (ref && ref->parentCell == a_cell) {
+						a_out[kept++] = ref;
+					}
+				}
+				return kept;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0;
+			}
+		}
+
+		enum class ApproachKind : int
+		{
+			kNone = 0,
+			kShip,
+			kStation,
+			kPlanet,
+		};
+		const char* KindName(ApproachKind a_kind)
+		{
+			switch (a_kind) {
+			case ApproachKind::kShip:
+				return "ship";
+			case ApproachKind::kStation:
+				return "station or structure";
+			case ApproachKind::kPlanet:
+				return "planet or moon";
+			default:
+				return "nothing";
+			}
+		}
+
+		struct ApproachPick
+		{
+			RE::TESObjectREFR* ref{ nullptr };
+			ApproachKind       kind{ ApproachKind::kNone };
+			float              distance{ 0.0f };  // to its surface (bound), metres
+			float              radius{ 0.0f };
+			float              angle{ 0.0f };     // degrees off where the camera looks
+			float              t{ 0.0f };
+		};
+
+		float Smooth(float a_x)
+		{
+			const float x = std::clamp(a_x, 0.0f, 1.0f);
+			return x * x * (3.0f - 2.0f * x);
+		}
+
+		// How far towards set 2 an object at this distance puts the camera.
+		float ApproachT(const Settings::ApproachKind& a_kind, float a_distance)
+		{
+			if (!a_kind.enabled || a_distance >= a_kind.approach) {
+				return 0.0f;
+			}
+			if (a_distance <= a_kind.close) {
+				return 1.0f;
+			}
+			return Smooth((a_kind.approach - a_distance) / std::max(1.0f, a_kind.approach - a_kind.close));
+		}
+
+		std::string ApproachText(const ApproachPick& a_pick)
+		{
+			if (a_pick.kind == ApproachKind::kNone) {
+				return "nothing near";
+			}
+			return std::format("{} {:.0f} m - {:.0f}% close-up", KindName(a_pick.kind), a_pick.distance, a_pick.t * 100.0f);
+		}
+		std::mutex  g_approachTextMutex;
+		std::string g_approachText;
+
+		// Main thread, a few times a second: the object your ship faces (the nearest one ahead, or in
+		// any direction in the experimental mode), by kind, and the blend it calls for. Ships are the
+		// references whose base is the same kind of form as your own ship's; stations and structures
+		// are the other references bigger than fMinStructureRadius. The locked target and planets
+		// aren't found yet (0.2.8): the nearest object ahead stands in for the target.
+		void ScanApproach(RE::TESObjectREFR* a_ship, RE::NiAVObject* a_shipRoot, RE::NiAVObject* a_cameraRoot, bool a_active)
+		{
+			const auto& a = Settings::Get().approach;
+			static ApproachPick last{};
+			static RE::TESObjectCELL* lastCell = nullptr;
+			static auto nextLog = Clock::now();
+			if (!a_active || !a.enabled || !a_ship || !a_shipRoot || !a_cameraRoot) {
+				if (last.kind != ApproachKind::kNone || g_approachT.load(std::memory_order_relaxed) != 0.0f) {
+					last = {};
+					g_approachT.store(0.0f, std::memory_order_relaxed);
+					std::scoped_lock lock(g_approachTextMutex);
+					g_approachText.clear();
+				}
+				return;
+			}
+			auto* cell = a_ship->parentCell;
+			auto  shipBase = a_ship->GetBaseObject();
+			if (!cell || !shipBase) {
+				return;
+			}
+			const auto shipBaseType = static_cast<std::uint8_t>(shipBase->GetFormType());
+
+			static std::array<RE::TESObjectREFR*, 4096> refs{};
+			const std::size_t n = CollectRefs(cell, refs.data(), refs.size());
+
+			const RE::NiPoint3 shipAt = a_shipRoot->world.translate;
+			const RE::NiPoint3 forward = Mul(Forward(a_cameraRoot->world.rotate), g_forwardSign.load(std::memory_order_relaxed));
+			const float        cosAhead = std::cos(a.aheadAngle * std::numbers::pi_v<float> / 180.0f);
+			auto*              player = RE::PlayerCharacter::GetSingleton();
+
+			ApproachPick best{};
+			int counts[3]{};
+			for (std::size_t i = 0; i < n; ++i) {
+				auto* ref = refs[i];
+				if (!ref || ref == a_ship || ref == player || ref->IsDisabled() || ref->IsDeleted() || ref->GetFormType() != RE::FormType::kREFR) {
+					continue;
+				}
+				auto* base = ref->data.objectReference.get();
+				auto* obj = Root3D(ref);
+				if (!base || !obj || obj == a_shipRoot) {
+					continue;
+				}
+				RE::NiPoint3 centre = obj->worldBound.center;
+				float        radius = obj->worldBound.radius;
+				if (!(radius > 0.0f && radius < 50000.0f) || !Finite(centre)) {
+					centre = obj->world.translate;
+					radius = 0.0f;
+				}
+				ApproachKind kind = ApproachKind::kNone;
+				if (static_cast<std::uint8_t>(base->GetFormType()) == shipBaseType) {
+					kind = ApproachKind::kShip;
+					++counts[0];
+				} else if (radius >= a.minStructureRadius) {
+					kind = ApproachKind::kStation;
+					++counts[1];
+				} else {
+					++counts[2];
+					continue;
+				}
+				const auto  to = Sub(centre, shipAt);
+				const float centreDistance = Length(to);
+				if (!std::isfinite(centreDistance) || centreDistance < 0.01f) {
+					continue;
+				}
+				const float cosA = Dot(to, forward) / centreDistance;
+				if (a.objects != 2 && cosA < cosAhead && centreDistance > radius) {
+					continue;  // not ahead (unless you're inside its bounds)
+				}
+				const float distance = std::max(0.0f, centreDistance - radius);
+				const float t = ApproachT(kind == ApproachKind::kShip ? a.ships : a.stations, distance);
+				if (t > best.t || (t == best.t && best.ref && distance < best.distance) || (!best.ref && t > 0.0f)) {
+					best = { ref, kind, distance, radius, std::acos(std::clamp(cosA, -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>, t };
+				}
+			}
+			if (best.t <= 0.0f) {
+				best = {};
+			}
+			g_approachT.store(best.t, std::memory_order_relaxed);
+			{
+				std::scoped_lock lock(g_approachTextMutex);
+				g_approachText = ApproachText(best);
+			}
+
+			const auto now = Clock::now();
+			if (cell != lastCell) {
+				lastCell = cell;
+				const bool foundShip = std::find(refs.begin(), refs.begin() + n, a_ship) != refs.begin() + n;
+				REX::INFO("Approach: your ship ({}) {} in its cell's list", ClassName(a_ship), foundShip ? "is" : "isn't (the list may not be what it seems)");
+				REX::INFO("Approach: this space has {} reference(s): {} ship(s) (your ship's base is form type 0x{:02X}, a {}), {} station(s) or structure(s), {} smaller object(s) left out",
+					n, counts[0], shipBaseType, ClassName(shipBase.get()), counts[1], counts[2]);
+			}
+			const bool changed = best.ref != last.ref;
+			if (changed || (best.ref && now >= nextLog && std::abs(best.t - last.t) > 0.05f)) {
+				nextLog = now + 5s;
+				if (best.ref) {
+					auto* base = best.ref->data.objectReference.get();
+					REX::INFO("Approach: {} {:08X} (base {:08X}, form type 0x{:02X}, {}) {:.0f} m away ({:.0f} m across), {:.0f} degrees off ahead - {:.0f}% of the way to the close-up camera",
+						KindName(best.kind), best.ref->GetFormID(), base ? base->GetFormID() : 0, base ? static_cast<std::uint8_t>(base->GetFormType()) : 0,
+						ClassName(base), best.distance, best.radius * 2.0f, best.angle, best.t * 100.0f);
+				} else if (changed) {
+					REX::INFO("Approach: nothing within range {}; the camera's own numbers", a.objects == 2 ? "around you" : "ahead");
+				}
+				last = best;
 			}
 		}
 
@@ -737,7 +978,14 @@ namespace PNB::ShipCamera
 			const std::string sensitivity = std::format("Sensitivity: {}", FollowText(g_sensitivity));
 			// Kept on screen (bMessagesStay): live, as the values ease.
 			const bool stay = a_stay && Hud::CanShow();
-			Hud::SetStatus(stay ? std::vector<std::string>{ text, turning, sensitivity } : std::vector<std::string>{});
+			std::vector<std::string> lines{ text, turning, sensitivity };
+			if (Settings::Get().approach.enabled && a_view == static_cast<int>(View::kFlight) && !a_combat) {
+				std::scoped_lock lock(g_approachTextMutex);
+				if (!g_approachText.empty()) {
+					lines.push_back("Approach: " + g_approachText);
+				}
+			}
+			Hud::SetStatus(stay ? lines : std::vector<std::string>{});
 
 			// The log, and the notifications: once the zoom has settled, when something changed.
 			if (std::abs(zoom - a_targetZoom) > 0.02f * a_targetZoom) {
@@ -1005,6 +1253,19 @@ namespace PNB::ShipCamera
 			}
 		}
 
+		// Approach (0.2.8): a few times a second while you fly in third person.
+		{
+			static int tick = 0;
+			const bool flyingNow = shipRoot && root && !g_inCockpit.load(std::memory_order_relaxed) &&
+			                       g_activeView.load(std::memory_order_relaxed) == static_cast<int>(View::kFlight);
+			if (!flyingNow) {
+				ScanApproach(nullptr, nullptr, nullptr, false);
+			} else if (OnMainThread() && ++tick >= 3) {  // main thread only: the cell's list can change under other threads
+				tick = 0;
+				ScanApproach(player->GetSpaceship(), shipRoot, root, s.enabled);
+			}
+		}
+
 		// In combat: the game's own check (Actor::IsInCombat is vtable +0xB58 in 1.16.244, not where
 		// CommonLibSF puts it; found for Cinematic Conversation Camera SF).
 		if (player && shipViewRunning) {
@@ -1055,7 +1316,7 @@ namespace PNB::ShipCamera
 			const bool combat = g_inCombat.load(std::memory_order_relaxed) && s.combat.enabled;
 			const bool cruise = !combat && g_inCruise.load(std::memory_order_relaxed) && s.cruise.enabled && activeView == static_cast<int>(View::kFlight);
 			const auto& vs = s.views[std::clamp(activeView, 0, 2)];
-			const float targetZoom = !s.enabled || !vs.enabled ? 1.0f : combat ? s.combat.Zoom() : cruise ? s.cruise.Zoom() : vs.Zoom();
+			const float targetZoom = !s.enabled || !vs.enabled ? 1.0f : g_targetZoom.load(std::memory_order_relaxed);
 			// Only while you fly: third-person flight (not the cockpit, far travel, cinematics or menus).
 			const bool flying = lensView && activeView == static_cast<int>(View::kFlight);
 			if (mainThread) {

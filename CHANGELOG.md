@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.8 - 2026-12-02 (test build)
+
+### New: a close-up camera when you approach something
+- Flight (and cruise mode) now blend from their own zoom and planets to a second set, the
+  close-up numbers, as your ship nears the object it faces: none of it at the approach distance
+  or further, all of it at the closeness distance or nearer, smoothly in between. Combat still uses
+  its own camera. Settings in F1 > Testing > Approach and the INI's [Approach].
+- Separate distances for ships and for stations and structures. What counts: the nearest object
+  within 30 degrees of where the camera looks; an experimental option takes the nearest object in
+  any direction instead.
+- Not working yet: your locked target and planets and moons (their settings are in place). For now
+  the nearest object ahead stands in for the target.
+- The log says what the camera is approaching: "Approach: ship ... 850 m away ... 64% of the way to
+  the close-up camera". With the on-screen status, a fourth line shows it.
+
+### Changed
+- Ship model size: the parts under the ship's root are scaled now, not the root itself (the 0.2.7
+  test showed x1.64 in the log and no change on screen).
+
 ## 0.2.7 - 2026-12-01 (test build)
 
 ### Fixed (smoother changes between flight modes)

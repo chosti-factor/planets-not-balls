@@ -52,6 +52,28 @@ namespace PNB
 		// still wins). Off by default: cruise uses the flight camera.
 		ViewSettings cruise{ false, 4.0f, 4.0f };
 
+		// Approach (0.2.8): third-person flight (and cruise mode) blends from its own numbers (set 1)
+		// to these (set 2) as your ship nears the object it faces: none of set 2 at the approach
+		// distance or further, all of it at the closeness distance or nearer. Combat still wins.
+		struct ApproachKind
+		{
+			bool  enabled{ true };
+			float approach{ 1500.0f };  // metres (planets: km)
+			float close{ 200.0f };
+		};
+		struct Approach
+		{
+			bool         enabled{ true };
+			ViewSettings closeUp{ true, 1.0f, 1.0f };  // set 2
+			int          objects{ 1 };                 // 1: locked target, else nearest ahead; 2: nearest any direction (experimental)
+			float        aheadAngle{ 30.0f };          // "ahead": within this many degrees of where the camera looks
+			ApproachKind ships{ true, 1500.0f, 200.0f };
+			ApproachKind stations{ true, 3000.0f, 500.0f };
+			ApproachKind planets{ true, 2000.0f, 200.0f };  // km to the surface (not found in the game yet)
+			float        minStructureRadius{ 40.0f };      // smaller objects (crates, debris) don't count
+		};
+		Approach approach;
+
 		float cockpitRadius{ 3.0f };  // the camera within this many metres of you: you're in the cockpit
 
 		float shipModelScale{ 1.0f };  // third-person flight only, the picture only
