@@ -11,6 +11,9 @@ Last updated: 0.2.2 (2026-11-30).
 
 ## Working rules
 
+- Whenever the game has a native system for something, use it rather than making up our own
+  (the user's rule, 2026-12-02): e.g. the approach camera should read the ship HUD's selected
+  target and the scanner's distances, not a search of its own, once they're found.
 - Ask before any push that changes more than `.md` files: every such push starts a GitHub
   Actions build (Windows, xmake, CommonLibSF). Pushes to `main` also replace the rolling
   "Test build" pre-release; pushes to other branches only build.
