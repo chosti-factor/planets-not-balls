@@ -738,6 +738,59 @@ namespace PNB::ShipCamera
 		std::mutex  g_approachTextMutex;
 		std::string g_approachText;
 
+		// The scene (0.2.10): the 0.2.9 log found the cell's list where CommonLibSF says (+0x80) but
+		// it held only your ship ("1 reference(s)") next to two ships and a staryard. So the objects
+		// are also gathered from the 3D scene: your ship's model sits in a node with the others'.
+		// A model's reference is the pointer in it that leads back to the reference (found on your
+		// ship's model, checked on yours).
+		std::ptrdiff_t g_nodeRefOffset = -1;
+		bool           g_nodeRefSearched = false;
+
+		void FindNodeRefOffset(const void* a_shipRoot, const void* a_ship, const void* a_playerRoot, const void* a_player)
+		{
+			g_nodeRefSearched = true;
+			for (std::ptrdiff_t off = 0x08; off <= 0x300; off += 8) {
+				if (ReadPtr(a_shipRoot, off) == a_ship) {
+					const bool checked = a_playerRoot && ReadPtr(a_playerRoot, off) == a_player;
+					g_nodeRefOffset = off;
+					REX::INFO("Approach: a model's reference at +0x{:X} ({})", off, checked ? "checked on yours too" : "not checked on yours");
+					return;
+				}
+			}
+			REX::WARN("Approach: no pointer back to your ship in its model (+0x08 to +0x300); objects come from the cell's list only");
+		}
+
+		bool IsRefClass(const void* a_obj)
+		{
+			const char* name = ClassName(a_obj);
+			__try {
+				return std::strcmp(name, ".?AVTESObjectREFR@@") == 0;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+		}
+
+		// Up to a_max models' references under a node, two levels down.
+		void GatherScene(RE::NiAVObject* a_node, int a_depth, RE::TESObjectREFR** a_out, std::size_t& a_n, std::size_t a_max, int& a_nodes)
+		{
+			if (!a_node || a_depth > 2 || a_n >= a_max || (!IsClass(a_node, ".?AVNiNode@@") && !IsClass(a_node, ".?AVBSFadeNode@@"))) {
+				return;
+			}
+			for (auto& childPtr : static_cast<RE::NiNode*>(a_node)->children) {
+				auto* child = childPtr.get();
+				if (!child || a_n >= a_max) {
+					continue;
+				}
+				++a_nodes;
+				void* r = ReadPtr(child, g_nodeRefOffset);
+				if (r && IsRefClass(r) && Root3D(static_cast<RE::TESObjectREFR*>(r)) == child) {
+					a_out[a_n++] = static_cast<RE::TESObjectREFR*>(r);
+				} else if (a_depth < 2) {
+					GatherScene(child, a_depth + 1, a_out, a_n, a_max, a_nodes);
+				}
+			}
+		}
+
 		// Main thread, a few times a second: the object your ship faces (the nearest one ahead, or in
 		// any direction in the experimental mode), by kind, and the blend it calls for. Ships are the
 		// references whose base is the same kind of form as your own ship's; stations and structures
@@ -783,7 +836,24 @@ namespace PNB::ShipCamera
 			const auto shipBaseType = static_cast<std::uint8_t>(shipBase->GetFormType());
 
 			static std::array<RE::TESObjectREFR*, 4096> refs{};
-			const std::size_t n = CollectRefs(cell, refs.data(), refs.size());
+			std::size_t       n = CollectRefs(cell, refs.data(), refs.size());
+			const std::size_t fromCell = n;
+			int               sceneNodes = 0;
+			if (!g_nodeRefSearched) {
+				auto* you = RE::PlayerCharacter::GetSingleton();
+				FindNodeRefOffset(a_shipRoot, a_ship, Root3D(you), you);
+			}
+			RE::NiAVObject* sceneRoot = a_shipRoot->parent;
+			if (g_nodeRefOffset >= 0 && sceneRoot) {
+				std::size_t m = n;
+				GatherScene(sceneRoot, 0, refs.data(), m, refs.size(), sceneNodes);
+				if (sceneRoot->parent) {  // and the level above (other kinds of object may hang there)
+					GatherScene(sceneRoot->parent, 1, refs.data(), m, refs.size(), sceneNodes);
+				}
+				// Each reference once.
+				std::sort(refs.begin(), refs.begin() + m);
+				n = static_cast<std::size_t>(std::unique(refs.begin(), refs.begin() + m) - refs.begin());
+			}
 
 			const RE::NiPoint3 shipAt = a_shipRoot->world.translate;
 			const RE::NiPoint3 forward = Mul(Forward(a_cameraRoot->world.rotate), g_forwardSign.load(std::memory_order_relaxed));
@@ -844,6 +914,14 @@ namespace PNB::ShipCamera
 			}
 
 			const auto now = Clock::now();
+			static auto       nextCount = Clock::now();
+			static std::size_t lastCount = 0;
+			if (n != lastCount && now >= nextCount) {
+				nextCount = now + 10s;
+				lastCount = n;
+				REX::INFO("Approach: {} object(s) around: {} from the cell's list, {} from the scene ({} model(s) under your ship's {} '{}'): {} ship(s), {} station(s) or structure(s), {} smaller left out",
+					n, fromCell, n - std::min(n, fromCell), sceneNodes, sceneRoot ? ClassName(sceneRoot) : "nothing", sceneRoot ? sceneRoot->name.c_str() : "", counts[0], counts[1], counts[2]);
+			}
 			if (cell != lastCell) {
 				lastCell = cell;
 				const bool foundShip = std::find(refs.begin(), refs.begin() + n, a_ship) != refs.begin() + n;

@@ -43,6 +43,16 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.10: objects from the scene
+
+0.2.9 test (12-02 01:35): the cell's list is at CommonLibSF's +0x80 and the reference's cell at
++0xB0 (no CommonLibSF fix needed), but the list held only your ship ("1 reference(s)") near two
+ships and a staryard. 0.2.10 also walks the 3D scene your ship's model is in.
+1. Log once: "Approach: a model's reference at +0x.. (checked on yours too)".
+2. Log every 10 s when it changes: "Approach: N object(s) around: a from the cell's list, b from
+   the scene (c model(s) under your ship's <class> '<name>'): X ship(s), Y station(s) ...".
+3. Near a ship or the staryard: "Approach: ship ..." / "station or structure ..." and the camera shifts.
+
 ## Test 0.2.9: approach camera finds objects
 
 0.2.8 test (12-02 01:18): "0 reference(s)", your ship "isn't in its cell's list"; nothing changed

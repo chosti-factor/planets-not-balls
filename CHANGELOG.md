@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.10 - 2026-12-02 (test build)
+
+### Fixed
+- The approach camera still saw nothing in 0.2.9: the space's list of objects held only your own
+  ship, with two ships and a staryard nearby. Objects are now also gathered from the 3D scene
+  your ship's model sits in. The log counts them every few seconds: "Approach: N object(s)
+  around: ... from the cell's list, ... from the scene".
+
 ## 0.2.9 - 2026-12-02 (test build)
 
 ### Fixed
