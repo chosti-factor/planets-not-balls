@@ -9,8 +9,9 @@
 - Stations are told from ships by their names in that list (The Eye counted as a ship in 0.2.14).
 - The log lists the tracked targets when they change ("HUD tracked targets (N): ...").
 
-### Known
-- Planets and moons: the HUD list marks them, but their distance isn't read yet.
+- Experiment: planets and moons from the HUD's own distances, looked for in the ship HUD menu
+  (log: "HUD distances: found the list ..." or "no list ..."). When found, the planets in the
+  HUD's tracked targets use the 25,000-5,000 km distances.
 
 ## 0.2.14 - 2026-12-02 (test build)
 

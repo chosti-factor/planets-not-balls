@@ -876,6 +876,8 @@ namespace PNB::ShipCamera
 			return f;
 		}
 
+		const std::uint8_t* g_hudMenu = nullptr;  // the ship HUD menu as UI::GetMenu gives it (main thread)
+
 		const std::uint8_t* HudProvider()
 		{
 			auto* ui = RE::UI::GetSingleton();
@@ -888,6 +890,7 @@ namespace PNB::ShipCamera
 			}
 			auto  menu = ui->GetMenu(name);
 			auto* m = reinterpret_cast<const std::uint8_t*>(menu.get());
+			g_hudMenu = m;
 			if (!m) {
 				return nullptr;
 			}
@@ -1130,6 +1133,100 @@ namespace PNB::ShipCamera
 			return true;
 		}
 
+		// ---- experiment (0.2.15): the HUD's distances list ----
+		// The HUD code also walks 0x220-byte target entries (name +0x30, distance +0xF0, angle
+		// +0x110) from another object in the menu: looked for in the menu (+0x0000-0x3FF8, and one
+		// pointer deeper +0x00-0xF8), accepted when its entries have names and distances. It's
+		// where planets' distances should be.
+		std::ptrdiff_t g_distFirst = -1;
+		std::ptrdiff_t g_distSecond = -2;  // -1: the pair sits in the menu itself
+		bool           g_distGiveUp = false;
+
+		bool DistEntries(const std::uint8_t* a_menu, const std::uint8_t*& a_begin, std::size_t& a_count)
+		{
+			if (g_distSecond < 0) {
+				return EntryPair(a_menu + g_distFirst, a_begin, a_count);
+			}
+			std::uintptr_t p = 0;
+			if (!ReadBytes(a_menu + g_distFirst, &p, sizeof(p)) || p < 0x10000) {
+				return false;
+			}
+			return EntryPair(reinterpret_cast<const std::uint8_t*>(p) + g_distSecond, a_begin, a_count);
+		}
+
+		void FindDistList(const std::uint8_t* a_menu)
+		{
+			static auto next = Clock::now();
+			static int  tries = 0;
+			if (g_distGiveUp || Clock::now() < next) {
+				return;
+			}
+			next = Clock::now() + 2s;
+			int bestGood = 0;
+			for (std::ptrdiff_t first = 0; first < 0x4000; first += 8) {
+				const std::uint8_t* begin = nullptr;
+				std::size_t         count = 0;
+				if (EntryPair(a_menu + first, begin, count) && count > 0) {
+					const int good = EntriesLookRight(begin, count);
+					if (good > bestGood) {
+						bestGood = good;
+						g_distFirst = first;
+						g_distSecond = -1;
+					}
+				}
+				std::uintptr_t p = 0;
+				if (!ReadBytes(a_menu + first, &p, sizeof(p)) || p < 0x10000 || (p >> 47) != 0 || (p & 7) != 0) {
+					continue;
+				}
+				for (std::ptrdiff_t second = 0; second < 0x100; second += 8) {
+					if (EntryPair(reinterpret_cast<const std::uint8_t*>(p) + second, begin, count) && count > 0) {
+						const int good = EntriesLookRight(begin, count);
+						if (good > bestGood) {
+							bestGood = good;
+							g_distFirst = first;
+							g_distSecond = second;
+						}
+					}
+				}
+			}
+			if (bestGood > 0) {
+				REX::INFO("HUD distances: found the list at menu +0x{:X}{} ({} entr{} checked)", g_distFirst,
+					g_distSecond < 0 ? std::string{} : std::format(", then +0x{:X} in the object it points to", g_distSecond), bestGood, bestGood == 1 ? "y" : "ies");
+			} else if (++tries >= 15) {
+				g_distGiveUp = true;
+				REX::INFO("HUD distances: no list of named targets with distances in the ship HUD menu (looked 15 times); planets' distances stay unread");
+			}
+		}
+
+		// Distance (metres, as the HUD has it) of the HUD target with this name; -1 if not found.
+		float HudDistanceByName(std::string_view a_name)
+		{
+			if (!g_hudMenu || a_name.empty()) {
+				return -1.0f;
+			}
+			if (g_distSecond == -2) {
+				FindDistList(g_hudMenu);
+				if (g_distSecond == -2) {
+					return -1.0f;
+				}
+			}
+			const std::uint8_t* begin = nullptr;
+			std::size_t         count = 0;
+			if (!DistEntries(g_hudMenu, begin, count) || !begin) {
+				return -1.0f;
+			}
+			for (std::size_t i = 0; i < count && i < 256; ++i) {
+				const auto* e = begin + i * kHudEntrySize;
+				char        name[64];
+				ReadName(e + kEntryName + 0x18, name);
+				if (a_name == name) {
+					const float d = FloatAt(e, kEntryDistance, 0x18);
+					return std::isfinite(d) && d >= 0.0f ? d : -1.0f;
+				}
+			}
+			return -1.0f;
+		}
+
 		// ---- the ship's selected target (0.2.14) ----
 		// The game keeps the form ID of the target selected in the ship's reticle in one global
 		// (RVA 0x5E6D6C8 in 1.16.244: the ship HUD's own target code reads it, and so does a
@@ -1227,6 +1324,18 @@ namespace PNB::ShipCamera
 					for (const auto& t : tracked) {
 						list += std::format("{}{:08X} '{}' type {}{}{}{}", list.empty() ? "" : "; ", t.formID, static_cast<const char*>(t.name), t.type,
 							t.celestial ? " planet/moon" : "", t.info ? " selected" : "", t.hover ? " hovered" : "");
+						if (t.celestial || (t.formID && !t.name[0])) {
+							// A planet or moon: its distance from the HUD's distances list, by name (experiment).
+							const float d = t.celestial ? HudDistanceByName(t.name) : -1.0f;
+							if (d >= 0.0f) {
+								const float t01 = ApproachT(a.planets, d / 1000.0f);
+								if (t.info || (!(bestT && bestT->info) && (best.kind == ApproachKind::kNone || t01 > best.t))) {
+									best = { nullptr, ApproachKind::kPlanet, d, 0.0f, 0.0f, t01 };
+									bestT = &t;
+								}
+							}
+							continue;
+						}
 						auto* form = t.formID ? RE::TESForm::LookupByID(t.formID) : nullptr;
 						auto* ref = form && (form->GetFormType() == RE::FormType::kREFR || form->GetFormType() == RE::FormType::kACHR) ? static_cast<RE::TESObjectREFR*>(form) : nullptr;
 						float distance = 0.0f, radius = 0.0f;
@@ -1261,7 +1370,9 @@ namespace PNB::ShipCamera
 						g_approachT.store(best.t, std::memory_order_relaxed);
 						{
 							std::scoped_lock lock(g_approachTextMutex);
-							g_approachText = std::format("{} ({}) {:.0f} m - {:.0f}% close-up", static_cast<const char*>(bestT->name), KindName(best.kind), best.distance, best.t * 100.0f);
+							g_approachText = best.kind == ApproachKind::kPlanet ?
+							                     std::format("{} (planet or moon) {:.0f} km - {:.0f}% close-up", static_cast<const char*>(bestT->name), best.distance / 1000.0f, best.t * 100.0f) :
+							                     std::format("{} ({}) {:.0f} m - {:.0f}% close-up", static_cast<const char*>(bestT->name), KindName(best.kind), best.distance, best.t * 100.0f);
 						}
 						static std::uint32_t lastId = 0;
 						static auto          nextLog = Clock::now();

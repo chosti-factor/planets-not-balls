@@ -56,6 +56,9 @@ iLevel +0x280 (values at +0x18). 0.2.15 reads it.
 2. Nothing selected, fly at a ship and a station: "Approach: HUD target '<name>' ..." and the
    camera shifts; stations named as such.
 3. Planets in the list: which type number do they have?
+4. Experiment: "HUD distances: found the list at menu +0x.." (the 0x220-byte entries with names
+   and distances, searched across the menu) or "no list ..." after 30 s. If found, near a planet:
+   "Approach: HUD target '<planet>' ... (planet or moon)" in km on screen.
 
 ## Test 0.2.14: selected target from the game's reticle global
 
