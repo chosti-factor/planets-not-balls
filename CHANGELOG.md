@@ -10,6 +10,7 @@
 - Stations are told from ships by their names in that list (The Eye counted as a ship in 0.2.14).
 - The log lists the tracked targets when they change ("HUD tracked targets (N): ...").
 
+### Changed
 - Smoother in and out of cruise mode: its own, longer ease (2.5 s, [Cruise] fEaseSeconds), and the
   camera no longer jumps back to the game's lens when the game's ship view stops for a moment on
   the way out (it keeps its numbers for 1.5 s, [General] fViewGraceSeconds).

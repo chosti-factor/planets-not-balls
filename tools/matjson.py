@@ -92,6 +92,9 @@ class Db:
             return str(v)
         if isinstance(v, str):
             return v
+        if isinstance(v, (list, tuple)):
+            # an array (e.g. a fixed-size vector); the CK writes these as a list of values
+            return [self.value(x, top) for x in v]
         raise ValueError('unhandled value %r' % (v,))
 
     def component(self, cl, ix, data, top):
