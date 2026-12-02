@@ -52,6 +52,9 @@ ships and a staryard. 0.2.10 also walks the 3D scene your ship's model is in.
 2. Log every 10 s when it changes: "Approach: N object(s) around: a from the cell's list, b from
    the scene (c model(s) under your ship's <class> '<name>'): X ship(s), Y station(s) ...".
 3. Near a ship or the staryard: "Approach: ship ..." / "station or structure ..." and the camera shifts.
+4. Ship HUD research: select a ship and the staryard with the crosshair, open the scanner near a
+   planet. Log: "Ship HUD research: N text field(s)", then "Ship HUD: root.... = "..."" lines with
+   the target's name and distance: those paths are what the approach camera could read.
 
 ## Test 0.2.9: approach camera finds objects
 

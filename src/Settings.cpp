@@ -229,6 +229,7 @@ namespace PNB
 		ReadInto(L"Debug", L"bLogCamera", logCamera);
 		ReadInto(L"Debug", L"bShowMessages", showMessages);
 		ReadInto(L"Debug", L"bMessagesStay", messagesStay);
+		ReadInto(L"Debug", L"bLogShipHud", logShipHud);
 
 		g_mainTime = WriteTime(kIniPath);
 		g_userTime = WriteTime(kUserIniPath);

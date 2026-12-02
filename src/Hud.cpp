@@ -506,4 +506,88 @@ namespace PNB::Hud
 			}
 		}
 	}
+
+	namespace
+	{
+		void CollectTexts(const Value& a_obj, const std::string& a_path, int a_depth, int& a_visited, std::vector<std::pair<std::string, std::string>>& a_out)
+		{
+			if (++a_visited > 1500 || a_depth > 14 || g_fault) {
+				return;
+			}
+			Value visible;
+			if (SafeGet(&a_obj, "visible", &visible) && visible.IsBoolean() && !visible.GetBoolean()) {
+				return;  // hidden: not on screen
+			}
+			const std::string text = StringMember(a_obj, "text");
+			if (!text.empty()) {
+				a_out.emplace_back(a_path, text);
+			}
+			const int children = static_cast<int>(Member(a_obj, "numChildren", 0.0));
+			for (int i = 0; i < children && i < 200; ++i) {
+				Value index{ static_cast<std::int32_t>(i) };
+				Value child;
+				if (!SafeInvoke(const_cast<Value*>(&a_obj), "getChildAt", &child, &index, 1) || !child.IsDisplayObject()) {
+					continue;
+				}
+				const std::string name = StringMember(child, "name");
+				CollectTexts(child, a_path + "." + (name.empty() ? std::format("[{}]", i) : name), a_depth + 1, a_visited, a_out);
+			}
+		}
+	}
+
+	void LogShipHudTexts()
+	{
+		static auto next = Clock::now();
+		static std::vector<std::pair<std::string, std::string>> last;
+		static bool announced = false;
+		const auto now = Clock::now();
+		static bool stopped = false;
+		if (now < next || !CheckReady() || g_broken || stopped || g_fault) {
+			return;
+		}
+		next = now + 2s;
+		auto ref = OpenMovie("SpaceshipHudMenu");
+		if (!ref) {
+			return;
+		}
+		// The same movie for a few seconds first (a new movie may still be being built).
+		static const void* seen = nullptr;
+		static auto        since = now;
+		if (ref->movie.get() != seen) {
+			seen = ref->movie.get();
+			since = now;
+		}
+		if (now - since < 3s) {
+			return;
+		}
+		Value top;
+		if (!RootObject(ref->root, top)) {
+			return;
+		}
+		std::vector<std::pair<std::string, std::string>> texts;
+		int visited = 0;
+		CollectTexts(top, "root", 0, visited, texts);
+		if (g_fault) {
+			REX::WARN("HUD: reading the ship HUD's text faulted in {}; stopped", g_faultWhat);
+			stopped = true;
+			g_fault = false;  // the status keeps working
+			return;
+		}
+		if (!announced) {
+			announced = true;
+			REX::INFO("Ship HUD research: {} text field(s) on screen ({} object(s) looked at); changes are logged every 2 s", texts.size(), visited);
+		}
+		int logged = 0;
+		for (const auto& [path, text] : texts) {
+			const auto it = std::ranges::find_if(last, [&](const auto& l) { return l.first == path; });
+			if ((it == last.end() || it->second != text) && logged < 40) {
+				std::string flat = text;
+				std::ranges::replace(flat, '\n', ' ');
+				std::ranges::replace(flat, '\r', ' ');
+				REX::INFO("Ship HUD: {} = \"{}\"", path, flat.substr(0, 120));
+				++logged;
+			}
+		}
+		last = std::move(texts);
+	}
 }

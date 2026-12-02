@@ -1502,6 +1502,9 @@ namespace PNB::ShipCamera
 				static auto lastHud = Clock::now();
 				const auto  nowHud = Clock::now();
 				Hud::Update(std::clamp(std::chrono::duration<float>(nowHud - lastHud).count(), 0.0f, 0.1f));
+				if (flying && s.logShipHud) {
+					Hud::LogShipHudTexts();
+				}
 				lastHud = nowHud;
 			}
 		}

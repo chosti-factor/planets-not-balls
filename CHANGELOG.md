@@ -8,6 +8,10 @@
   your ship's model sits in. The log counts them every few seconds: "Approach: N object(s)
   around: ... from the cell's list, ... from the scene".
 
+### Research
+- The ship HUD's text on screen (the selected target, scan markers, distances) is written to the
+  log when it changes, to find what the approach camera could read from it. [Debug] bLogShipHud.
+
 ## 0.2.9 - 2026-12-02 (test build)
 
 ### Fixed

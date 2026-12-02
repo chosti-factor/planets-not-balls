@@ -18,4 +18,8 @@ namespace PNB::Hud
 
 	// Main thread, every frame.
 	void Update(float a_delta);
+
+	// 0.2.10, research: the ship HUD's text on screen (target name, distances, scan markers) written
+	// to the log when it changes, to find the fields the approach camera could read. Main thread.
+	void LogShipHudTexts();
 }

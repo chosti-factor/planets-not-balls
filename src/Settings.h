@@ -97,7 +97,8 @@ namespace PNB
 		bool logSettings{ true };
 		bool logCamera{ true };
 		bool showMessages{ true };  // 0.2.5: on-screen messages (zoom, turning, sensitivity)
-		bool messagesStay{ true };  // 0.2.5: ... kept on screen while flying, not as notifications
+		bool messagesStay{ true };
+		bool logShipHud{ true };    // 0.2.10 research: the ship HUD's text in the log  // 0.2.5: ... kept on screen while flying, not as notifications
 
 		static Settings& Get();
 		void             Load();
