@@ -1064,6 +1064,20 @@ namespace PNB::ShipCamera
 			return true;
 		}
 
+		// ---- the ship's selected target (0.2.14) ----
+		// The game keeps the form ID of the target selected in the ship's reticle in one global
+		// (RVA 0x5E6D6C8 in 1.16.244: the ship HUD's own target code reads it, and so does a
+		// Papyrus extender's "GetReticleTarget"). It may be a reference (a ship, a station, a map
+		// marker), a planet or a star.
+		constexpr std::uintptr_t kReticleTargetRva = 0x5E6D6C8;
+
+		RE::TESForm* ReticleTarget(std::uint32_t& a_id)
+		{
+			a_id = 0;
+			ReadBytes(reinterpret_cast<const void*>(REL::Offset(kReticleTargetRva).address()), &a_id, sizeof(a_id));
+			return a_id ? RE::TESForm::LookupByID(a_id) : nullptr;
+		}
+
 		// Main thread, a few times a second: the object your ship faces (the nearest one ahead, or in
 		// any direction in the experimental mode), by kind, and the blend it calls for. Ships are the
 		// references whose base is the same kind of form as your own ship's; stations and structures
@@ -1084,6 +1098,59 @@ namespace PNB::ShipCamera
 				}
 				return;
 			}
+			// 0.2.14: the target you selected with the ship's reticle, measured here when it's a
+			// reference with a model (ships, stations); planets and stars go on to the HUD's list.
+			{
+				static std::uint32_t lastId = 0;
+				std::uint32_t        id = 0;
+				RE::TESForm*         form = ReticleTarget(id);
+				auto*                ref = form && (form->GetFormType() == RE::FormType::kREFR || form->GetFormType() == RE::FormType::kACHR) ?
+				                               static_cast<RE::TESObjectREFR*>(form) : nullptr;
+				if (id != lastId) {
+					lastId = id;
+					if (id) {
+						auto* base = ref ? ref->data.objectReference.get() : nullptr;
+						REX::INFO("Selected target: {:08X}, a {} (form type 0x{:02X}){}", id, form ? ClassName(form) : "form not found",
+							form ? static_cast<std::uint8_t>(form->GetFormType()) : 0,
+							base ? std::format(", base {:08X} form type 0x{:02X}", base->GetFormID(), static_cast<std::uint8_t>(base->GetFormType())) : std::string{});
+					} else {
+						REX::INFO("Selected target: none");
+					}
+				}
+				auto* obj = ref ? Root3D(ref) : nullptr;
+				if (obj && obj != a_shipRoot) {
+					RE::NiPoint3 centre = obj->worldBound.center;
+					float        radius = obj->worldBound.radius;
+					if (!(radius > 0.0f && radius < 50000.0f) || !Finite(centre)) {
+						centre = obj->world.translate;
+						radius = 0.0f;
+					}
+					const float centreDistance = Length(Sub(centre, a_shipRoot->world.translate));
+					if (std::isfinite(centreDistance)) {
+						const float distance = std::max(0.0f, centreDistance - radius);
+						auto*       base = ref->data.objectReference.get();
+						auto        shipBase = a_ship->GetBaseObject();
+						const bool  isShip = base && shipBase && base->GetFormType() == shipBase->GetFormType();
+						const auto  kind = isShip ? ApproachKind::kShip : ApproachKind::kStation;
+						const float t01 = ApproachT(isShip ? a.ships : a.stations, distance);
+						g_approachT.store(t01, std::memory_order_relaxed);
+						{
+							std::scoped_lock lock(g_approachTextMutex);
+							g_approachText = std::format("selected {} {:.0f} m - {:.0f}% close-up", KindName(kind), distance, t01 * 100.0f);
+						}
+						static auto  nextLog = Clock::now();
+						static float lastT = -1.0f;
+						if (Clock::now() >= nextLog && std::abs(t01 - lastT) > 0.05f) {
+							nextLog = Clock::now() + 5s;
+							lastT = t01;
+							REX::INFO("Approach: your selected target {:08X} ({}) {:.0f} m away ({:.0f} m across) - {:.0f}% of the way to the close-up camera",
+								id, KindName(kind), distance, radius * 2.0f, t01 * 100.0f);
+						}
+						return;
+					}
+				}
+			}
+
 			// 0.2.11: the ship HUD's own target list first (the game's measure, every target it tracks).
 			{
 				static std::vector<HudTarget> hud;

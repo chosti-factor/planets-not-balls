@@ -43,6 +43,18 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.14: selected target from the game's reticle global
+
+Clues from Cassiopeia Papyrus Extender (its function list; its GetReticleTarget reads the dword
+at exe RVA 0x5E6D6C8 and looks the form ID up; the ship HUD's code reads the same global; its
+GetLoadedReferences walks every loaded cell's references at cell +0x80/+0x88). The game's own
+condition GetDistanceFromCelestialBody (registration at 0xC431D, evaluator 0xC1D300) measures
+planet distance; not called yet (its calling convention isn't worked out).
+1. Select a ship, then the staryard: "Selected target: ..., a TESObjectREFR (form type 0x..),
+   base ... form type 0x.." and "Approach: your selected target ... m away ...", the camera shifts.
+2. Select a planet: "Selected target: ... a <planet class>"; then the HUD list's lines (if found).
+3. Nothing selected: the HUD list as in 0.2.13 ("found the ship HUD's target list" or the raw dump).
+
 ## Test 0.2.13: HUD target list by search; ship model size off
 
 0.2.12 (12-02 02:32): "list not understood" still (begin/end at the array value +0x88 wasn't a
