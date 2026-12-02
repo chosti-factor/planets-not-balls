@@ -43,6 +43,20 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.15: the HUD's tracked targets, decoded
+
+0.2.14 test (12-02 16:32): the selected target works: The Eye (00012894, base GBFM 0x41, so
+"ship") 1320 -> 163 m, the camera eased from x2.3 to x4.0 (the close-up set). Planet selected:
+a BGSPlanet::PlanetData (form type 0xBA), no distance. Crosshair route: never anything in a ship.
+HUD list: the raw dump showed the array value's entries at +0x88/+0x90, 0x430 bytes each (10
+entries), the low-frequency target record: uniqueID (form ID) +0x40, handle +0x60, name +0x80,
+uTargetType +0xA0, isInfoTarget +0xC0, bIsHoverTarget +0xE0, bIsCelestialParentBody +0x1C0,
+iLevel +0x280 (values at +0x18). 0.2.15 reads it.
+1. Log: "HUD tracked targets (N): <id> '<name>' type .. ..." - names and types right?
+2. Nothing selected, fly at a ship and a station: "Approach: HUD target '<name>' ..." and the
+   camera shifts; stations named as such.
+3. Planets in the list: which type number do they have?
+
 ## Test 0.2.14: selected target from the game's reticle global
 
 Clues from Cassiopeia Papyrus Extender (its function list; its GetReticleTarget reads the dword

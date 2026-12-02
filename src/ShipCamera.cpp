@@ -1064,6 +1064,72 @@ namespace PNB::ShipCamera
 			return true;
 		}
 
+		// ---- the ship HUD's tracked targets, decoded (0.2.15) ----
+		// From the 0.2.14 dump: the array value's entries sit at +0x88 (begin) / +0x90 (end),
+		// 0x430 bytes each (10 entries that time), and each is the HUD's "low frequency" target
+		// record. Its fields (0x20-byte UI values, the number at +0x18), from the record's
+		// constructor: uniqueID +0x40 (the target's form ID: The Eye's 00012894 in the dump),
+		// handle +0x60, name +0x80, uTargetType +0xA0, isInfoTarget +0xC0, bIsHoverTarget +0xE0,
+		// bIsCelestialParentBody +0x1C0, iLevel +0x280.
+		constexpr std::size_t    kTrackedSize = 0x430;
+		constexpr std::ptrdiff_t kTrackedBegin = 0x88;
+
+		struct Tracked
+		{
+			std::uint32_t formID{ 0 };
+			char          name[64]{};
+			std::uint32_t type{ 0 };
+			bool          info{ false };
+			bool          hover{ false };
+			bool          celestial{ false };
+		};
+
+		// False if the list isn't there or doesn't look right.
+		bool ReadTracked(std::vector<Tracked>& a_out)
+		{
+			a_out.clear();
+			const auto* provider = HudProvider();
+			if (!provider) {
+				return false;
+			}
+			const std::uint8_t* value = provider + kHudTargetArray;
+			std::uintptr_t      pair[2]{};
+			if (!ReadBytes(value + kTrackedBegin, pair, sizeof(pair))) {
+				return false;
+			}
+			if (pair[0] == 0 && pair[1] == 0) {
+				return true;  // nothing tracked
+			}
+			if (pair[0] < 0x10000 || pair[1] < pair[0] || (pair[1] - pair[0]) % kTrackedSize != 0 || (pair[1] - pair[0]) / kTrackedSize > 256) {
+				return false;
+			}
+			const std::size_t count = (pair[1] - pair[0]) / kTrackedSize;
+			std::uintptr_t    vt0 = 0;
+			ReadBytes(reinterpret_cast<const void*>(pair[0]), &vt0, sizeof(vt0));
+			for (std::size_t i = 0; i < count; ++i) {
+				const auto*    e = reinterpret_cast<const std::uint8_t*>(pair[0] + i * kTrackedSize);
+				std::uintptr_t vt = 0;
+				if (!ReadBytes(e, &vt, sizeof(vt)) || vt != vt0) {
+					return false;  // not a list of the same records
+				}
+				Tracked t;
+				ReadBytes(e + 0x40 + 0x18, &t.formID, sizeof(t.formID));
+				ReadName(e + 0x80 + 0x18, t.name);
+				ReadBytes(e + 0xA0 + 0x18, &t.type, sizeof(t.type));
+				std::uint8_t b = 0;
+				ReadBytes(e + 0xC0 + 0x18, &b, 1);
+				t.info = b != 0;
+				b = 0;
+				ReadBytes(e + 0xE0 + 0x18, &b, 1);
+				t.hover = b != 0;
+				b = 0;
+				ReadBytes(e + 0x1C0 + 0x18, &b, 1);
+				t.celestial = b != 0;
+				a_out.push_back(t);
+			}
+			return true;
+		}
+
 		// ---- the ship's selected target (0.2.14) ----
 		// The game keeps the form ID of the target selected in the ship's reticle in one global
 		// (RVA 0x5E6D6C8 in 1.16.244: the ship HUD's own target code reads it, and so does a
@@ -1147,6 +1213,71 @@ namespace PNB::ShipCamera
 				}
 				return;
 			}
+			// 0.2.15: the HUD's tracked targets (form IDs), each reference measured here; the nearest
+			// one ahead (or around you) wins. Planets in it are logged (their distance isn't read yet).
+			{
+				static std::vector<Tracked> tracked;
+				if (ReadTracked(tracked)) {
+					static std::string lastList;
+					std::string        list;
+					const auto         forward = Mul(Forward(a_cameraRoot->world.rotate), g_forwardSign.load(std::memory_order_relaxed));
+					const float        cosAhead = std::cos(a.aheadAngle * std::numbers::pi_v<float> / 180.0f);
+					ApproachPick       best{};
+					const Tracked*     bestT = nullptr;
+					for (const auto& t : tracked) {
+						list += std::format("{}{:08X} '{}' type {}{}{}{}", list.empty() ? "" : "; ", t.formID, static_cast<const char*>(t.name), t.type,
+							t.celestial ? " planet/moon" : "", t.info ? " selected" : "", t.hover ? " hovered" : "");
+						auto* form = t.formID ? RE::TESForm::LookupByID(t.formID) : nullptr;
+						auto* ref = form && (form->GetFormType() == RE::FormType::kREFR || form->GetFormType() == RE::FormType::kACHR) ? static_cast<RE::TESObjectREFR*>(form) : nullptr;
+						float distance = 0.0f, radius = 0.0f;
+						bool  isShip = false;
+						if (!ref || !MeasureRef(ref, a_ship, a_shipRoot, distance, radius, isShip)) {
+							continue;
+						}
+						auto* obj = Root3D(ref);
+						const auto  to = Sub(obj->world.translate, a_shipRoot->world.translate);
+						const float len = Length(to);
+						const float cosA = len > 0.01f ? Dot(to, forward) / len : 1.0f;
+						if (!t.info && a.objects != 2 && cosA < cosAhead) {
+							continue;  // not ahead (your selected target counts wherever it is)
+						}
+						const std::string_view n{ t.name };
+						static constexpr std::array kStationWords{ "Staryard", "Station", "Starstation", "Outpost", "The Den", "The Eye", "The Key", "Shipyard",
+							"Spacedock", "Hub", "Relay", "Satellite", "Platform", "Port" };
+						const bool  station = std::ranges::any_of(kStationWords, [&](const char* w) { return n.find(w) != std::string_view::npos; });
+						const auto  kind = station ? ApproachKind::kStation : ApproachKind::kShip;
+						const float t01 = ApproachT(station ? a.stations : a.ships, distance);
+						const bool  better = t.info || (!(bestT && bestT->info) && (best.kind == ApproachKind::kNone || t01 > best.t || (t01 == best.t && distance < best.distance)));
+						if (better) {
+							best = { ref, kind, distance, radius, std::acos(std::clamp(cosA, -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>, t01 };
+							bestT = &t;
+						}
+					}
+					if (list != lastList) {
+						lastList = list;
+						REX::INFO("HUD tracked targets ({}): {}", tracked.size(), list.empty() ? "none" : list);
+					}
+					if (bestT) {
+						g_approachT.store(best.t, std::memory_order_relaxed);
+						{
+							std::scoped_lock lock(g_approachTextMutex);
+							g_approachText = std::format("{} ({}) {:.0f} m - {:.0f}% close-up", static_cast<const char*>(bestT->name), KindName(best.kind), best.distance, best.t * 100.0f);
+						}
+						static std::uint32_t lastId = 0;
+						static auto          nextLog = Clock::now();
+						static float         lastT = -1.0f;
+						if (bestT->formID != lastId || (Clock::now() >= nextLog && std::abs(best.t - lastT) > 0.05f)) {
+							nextLog = Clock::now() + 5s;
+							lastId = bestT->formID;
+							lastT = best.t;
+							REX::INFO("Approach: HUD target '{}' {:08X} ({}, type {}) {:.0f} m away, {:.0f} degrees off ahead - {:.0f}% of the way to the close-up camera",
+								static_cast<const char*>(bestT->name), bestT->formID, KindName(best.kind), bestT->type, best.distance, best.angle, best.t * 100.0f);
+						}
+						return;
+					}
+				}
+			}
+
 			// 0.2.14: the target you selected with the ship's reticle, measured here when it's a
 			// reference with a model (ships, stations); planets and stars go on to the HUD's list.
 			{

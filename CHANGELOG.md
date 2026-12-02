@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.15 - 2026-12-02 (test build)
+
+### New
+- With nothing selected, the approach camera now uses the ship HUD's own list of tracked
+  targets: every ship and station the HUD tracks, measured from your ship, and the nearest one
+  ahead wins (or around you, with the experimental option). Your selected target still wins.
+- Stations are told from ships by their names in that list (The Eye counted as a ship in 0.2.14).
+- The log lists the tracked targets when they change ("HUD tracked targets (N): ...").
+
+### Known
+- Planets and moons: the HUD list marks them, but their distance isn't read yet.
+
 ## 0.2.14 - 2026-12-02 (test build)
 
 ### New
