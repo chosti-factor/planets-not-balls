@@ -174,12 +174,10 @@ def build(db, survey, clues, body):
     return j, ', '.join(done)
 
 
-if __name__ == '__main__':
-    db = matjson.Db(sys.argv[1])
-    survey = json.load(open(sys.argv[2]))
-    clues = {(b, l): (tuple(c) if c else None, f) for b, l, _, c, f in json.load(open(sys.argv[2].replace('survey.json', 'layerclues.json')))}
-    out = sys.argv[3]
-    only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
+def generate(db, survey, clue_rows, out, only=None):
+    """Write HoudiniPlanet_<body>.mat for every rocky world under out/Materials/...; returns the
+    report {body: what was done}. clue_rows: planetsurvey.clues() rows."""
+    clues = {(b, l): (tuple(c) if c else None, f) for b, l, _, c, f in clue_rows}
     folder = os.path.join(out, 'Materials', 'Layered', 'LayeredMaterials', 'HoudiniPlanets')
     os.makedirs(folder, exist_ok=True)
     report = {}
@@ -191,6 +189,16 @@ if __name__ == '__main__':
         if j:
             with open(os.path.join(folder, 'HoudiniPlanet_%s.mat' % body), 'w', newline='\n') as f:
                 f.write(json.dumps(j, indent=2))
+    return report
+
+
+if __name__ == '__main__':
+    db = matjson.Db(sys.argv[1])
+    survey = json.load(open(sys.argv[2]))
+    rows = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[2])), 'layerclues.json')))
+    out = sys.argv[3]
+    only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
+    report = generate(db, survey, rows, out, only)
     json.dump(report, open(os.path.join(out, 'planetdetail_report.json'), 'w'), indent=1, sort_keys=True)
     from collections import Counter
     print(Counter(report.values()).most_common(12))

@@ -1,10 +1,10 @@
-# Survey every HoudiniPlanet material: shader model, layers (name, normal/colour maps, UV), blenders.
-# Usage: python3 planetsurvey.py <materialsbeta.cdb> <out.json>
-import json, sys, re
-from collections import defaultdict
+# Survey every HoudiniPlanet material: shader model, layers (name, normal/colour maps, UV), blenders;
+# and each layer's clues (colour tint, normal-map intensity) for choosing its relief.
+# Usage: python3 planetsurvey.py <materialsbeta.cdb> <survey.json>   (writes layerclues.json next to it)
+import json, os, sys, re
 import matjson
 
-db = matjson.Db(sys.argv[1])
+db = None
 
 
 def comps(o):
@@ -42,10 +42,20 @@ def files(ts):
     return out
 
 
-result = {}
-for name, top in db.by_name.items():
+def survey(database):
+    global db
+    db = database
+    result = {}
+    for name, top in db.by_name.items():
+        one = survey_one(name, top)
+        if one:
+            result[name[len('HoudiniPlanet_'):]] = one
+    return result
+
+
+def survey_one(name, top):
     if not (isinstance(name, str) and name.startswith('HoudiniPlanet_')) or name.count('_') != 1:
-        continue
+        return None
     shader = next((db.name.get(x) for x in chain(top)[1:] if db.name.get(x) in ('1LayerStandard', '2LayerStandard', '3LayerStandard', '4LayerStandard')), None)
     layers, blenders = [], []
     for i in range(4):
@@ -75,7 +85,34 @@ for name, top in db.by_name.items():
                          'mask': (mask or {}).get('FileName', '').replace('\\', '/').split('/')[-1],
                          'float': {k: round(v['Value'], 3) for k, v in fl.items() if v},
                          'bool': {k: v['Value'] for k, v in bl.items() if v}})
-    result[name[len('HoudiniPlanet_'):]] = {'shader': shader, 'layers': layers, 'blenders': blenders}
+    return {'shader': shader, 'layers': layers, 'blenders': blenders}
 
-json.dump(result, open(sys.argv[2], 'w'), indent=1, default=str)
-print(len(result), 'planets')
+
+
+def clues(database, result):
+    """Per rocky-world layer: its colour tint (BSMaterial::Color on the layer's material) and the
+    texture set's normal intensity (MaterialParamFloat 0). [[body, layer, normal file, rgb, intensity]]"""
+    global db
+    db = database
+    rows = []
+    for body, info in result.items():
+        if info['shader'] != '4LayerStandard' or not info['layers'] or not info['layers'][0]['name'].endswith('terrain'):
+            continue
+        top = db.by_name['HoudiniPlanet_' + body]
+        for li in range(4):
+            lay = ref(find(top, 'BSMaterial::LayerID', li) or {})
+            mat = ref(find(lay, 'BSMaterial::MaterialID') or {}) if lay else 0
+            ts = ref(find(mat, 'BSMaterial::TextureSetID') or {}) if mat else 0
+            col = find(mat, 'BSMaterial::Color') if mat else None
+            c = col['Value'] if col else None
+            f0 = find(ts, 'BSMaterial::MaterialParamFloat', 0) if ts else None
+            normal = info['layers'][li]['files'].get(1, info['layers'][li]['files'].get('1', '')) if li < len(info['layers']) else ''
+            rows.append([body, li + 1, normal, [round(c['x'], 2), round(c['y'], 2), round(c['z'], 2)] if c else None, f0['Value'] if f0 else None])
+    return rows
+
+
+if __name__ == '__main__':
+    result = survey(matjson.Db(sys.argv[1]))
+    json.dump(result, open(sys.argv[2], 'w'), indent=1, default=str)
+    json.dump(clues(db, result), open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[2])), 'layerclues.json'), 'w'))
+    print(len(result), 'planets')

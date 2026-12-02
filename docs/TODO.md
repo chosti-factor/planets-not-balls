@@ -116,6 +116,18 @@ Glitches reported in the 0.2.3 test, waiting on a clip and a check with the mod 
 - After the landing sequence the camera goes very wide on the ground (log: landing cinematic at
   10.8 m pulled the usual distance down to 11 m; the mod gave the camera back 4 s later).
 
+## Planet detail: two packs and the local build
+
+tools/build_planet_detail.py builds everything from the game's `Starfield - Materials.ba2`: materials
+for all 1,464 rocky worlds, the 13 reliefs at 4096 (4K pack) and 2048 (2K pack, made from the 4096
+master so both show the same ground), the mask, optional zips. How to run it:
+docs/BUILD_SURFACE_DETAIL.md. Full run here: 6.0 min, peak 5.6 GB; output byte-identical to the
+tested set. 4K pack 325 MB (zip 275), 2K pack 117 MB (zip 72).
+1. Run it on the user's PC (Python 3 + numpy): does it finish, how long, any error?
+2. 4K pack in game: sharper up close than the 2K? FPS and VRAM compared with the 2K.
+3. The 2K pack's reliefs are new (from the 4K master): same character as sample test 2, different
+   arrangement. Any kind that lost or gained too much?
+
 ## Planet detail: sub-types (sample test 2)
 
 First sample (rock / ice / cratered only): "overall the results are great"; the user asked for

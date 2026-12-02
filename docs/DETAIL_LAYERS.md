@@ -127,6 +127,15 @@ empty loose folder to see exactly what a file changes.
   BC4 UNORM "BC4U". Full mip chains (levels under 4x4 padded to one block).
 - Previews: shade the normal with a light from the top left; tile 6 x 6 to judge the repeat.
 
+## Building the packs
+
+`tools/build_planet_detail.py <Data folder> [--zip]` does it all from the game's archive: extracts
+materialsbeta.cdb (tools/ba2.py), surveys every planet material and each layer's clues
+(`planetsurvey.survey()` / `clues()`), writes the materials (`planetdetail.generate()`), then the
+reliefs (`detailnormal.write_packs()`: one 4096 master per kind, the 2048 pack from its mips; pixel
+sizes in the generators scale with the size through `px()`, slope strength is measured on the 2048
+version) and the mask. Instructions: docs/BUILD_SURFACE_DETAIL.md.
+
 ## Open
 
 - **FPS**: Jemison may have cost FPS with the relief; compare on and off at the same spot.

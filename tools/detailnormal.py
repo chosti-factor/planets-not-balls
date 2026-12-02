@@ -58,18 +58,18 @@ def height_ice(size, seed):
         c = rng.uniform(0, size)
         t = ((a * xs + b * ys) / length - c / length) % period
         d = np.minimum(t, period - t)
-        w = rng.uniform(4.0, 10.0)
+        w = rng.uniform(4.0, 10.0) * px(size)
         ridge = np.exp(-(d / w) ** 2) - 0.6 * np.exp(-(d / (w * 0.35)) ** 2)   # double ridge
         ridges += ridge * rng.uniform(0.3, 1.0)
     cells = np.zeros((size, size), np.float32)
     pts = rng.uniform(0, size, (40, 2))
     d1 = np.full((size, size), 1e9, np.float32)
     d2 = np.full((size, size), 1e9, np.float32)
-    for py, px in pts:
-        dd = np.hypot(torus_delta(ys, py, size), torus_delta(xs, px, size))
+    for cy_, cx_ in pts:
+        dd = np.hypot(torus_delta(ys, cy_, size), torus_delta(xs, cx_, size))
         d2 = np.where(dd < d1, d1, np.minimum(d2, dd))
         d1 = np.minimum(d1, dd)
-    cells = np.exp(-((d2 - d1) / 6.0) ** 2)
+    cells = np.exp(-((d2 - d1) / (6.0 * px(size))) ** 2)
     fine = spectral(size, 3.2, rng, low=64)
     out = h + ridges * 0.12 + cells * 0.12 + fine * 0.03
     return (out - out.mean()) / out.std()
@@ -81,7 +81,7 @@ def height_cratered(size, seed):
     rng = np.random.default_rng(seed)
     h = spectral(size, 4.0, rng, low=6) * 0.3
     n = 2600
-    radii = np.clip(2.5 * (1 - rng.random(n)) ** (-1 / 1.4), 2.5, size / 22)   # power law, none big enough to stand out
+    radii = np.clip(2.5 * px(size) * (1 - rng.random(n)) ** (-1 / 1.4), 2.5 * px(size), size / 22)   # power law, none big enough to stand out
     centres = rng.uniform(0, size, (n, 2))
     for (cy, cx), r in sorted(zip(centres, radii), key=lambda t: -t[1]):
         R = int(r * 2.2) + 2
@@ -92,7 +92,7 @@ def height_cratered(size, seed):
         # a little out of round
         ang = np.arctan2(gy, gx)
         q = np.hypot(gy, gx) / (r * (1 + 0.035 * np.sin(3 * ang + rng.uniform(0, 6.3)) + 0.02 * np.sin(5 * ang + rng.uniform(0, 6.3))))
-        depth = 0.25 * r ** 0.8
+        depth = 0.25 * (r / px(size)) ** 0.8
         w = np.clip((q - 0.3) / 0.7, 0, 1)
         bowl = -(1 - w * w * (3 - 2 * w)) * depth   # flat floor, walls easing into the rim (no crease)
         rim = 0.3 * depth * np.exp(-((q - 1) / 0.28) ** 2)
@@ -110,9 +110,16 @@ def height_cratered(size, seed):
 
 # ---- variations (0.2.7 test): sub-types of each kind ----
 
+def px(size):
+    """Sizes in pixels are written for a 2048 tile; this scales them to the tile being made, so a
+    4096 tile has the same pattern, twice as sharp."""
+    return size / 2048.0
+
+
 def blur(h, sigma):
-    """Gaussian blur that wraps around the tile."""
+    """Gaussian blur that wraps around the tile (sigma in 2048-tile pixels)."""
     size = h.shape[0]
+    sigma = sigma * px(size)
     f = np.fft.fftfreq(size)
     g = np.exp(-2 * (np.pi * sigma) ** 2 * (f[None, :] ** 2 + f[:, None] ** 2))
     return np.real(np.fft.ifft2(np.fft.fft2(h) * g))
@@ -214,13 +221,13 @@ def height_ice_chaos(size, seed):
     d1, d2, idx, pts = voronoi(size, rng, 70)
     ys, xs = np.mgrid[0:size, 0:size].astype(np.float32)
     n = len(pts)
-    tilt = rng.normal(0, 0.004, (n, 2))
+    tilt = rng.normal(0, 0.004, (n, 2)) / px(size)
     lift = rng.normal(0, 0.6, n)
     dy = torus_delta(ys, pts[idx, 0], size)
     dx = torus_delta(xs, pts[idx, 1], size)
     plates = lift[idx] + tilt[idx, 0] * dy + tilt[idx, 1] * dx
     gap = d2 - d1
-    plates = plates * np.clip(gap / 10.0, 0, 1)          # sink into the matrix at the edges
+    plates = plates * np.clip(gap / (10.0 * px(size)), 0, 1)          # sink into the matrix at the edges
     matrix = spectral(size, 3.4, rng, low=24) * 0.1
     return norm(blur(plates, 1.0) + matrix + spectral(size, 4.4, rng, low=3) * 0.3)
 
@@ -230,7 +237,7 @@ def height_ice_pitted(size, seed):
     rng = np.random.default_rng(seed)
     h = spectral(size, 4.4, rng, low=4) * 0.5
     n = 5000
-    radii = np.clip(2.0 * (1 - rng.random(n)) ** (-1 / 2.2), 2.0, 18)
+    radii = np.clip(2.0 * px(size) * (1 - rng.random(n)) ** (-1 / 2.2), 2.0 * px(size), 18 * px(size))
     for (cy, cx), r in zip(rng.uniform(0, size, (n, 2)), radii):
         R = int(r * 1.6) + 2
         ys = np.arange(int(cy) - R, int(cy) + R + 1) % size
@@ -238,7 +245,7 @@ def height_ice_pitted(size, seed):
         gy, gx = np.meshgrid(np.arange(int(cy) - R, int(cy) + R + 1) - cy, np.arange(int(cx) - R, int(cx) + R + 1) - cx, indexing='ij')
         q = np.hypot(gy, gx) / r
         w = np.clip(1 - q, 0, 1)
-        h[np.ix_(ys, xs)] -= w * w * (3 - 2 * w) * 0.12 * r ** 0.7 * (1 if rng.random() < 0.85 else -0.7)
+        h[np.ix_(ys, xs)] -= w * w * (3 - 2 * w) * 0.12 * (r / px(size)) ** 0.7 * (1 if rng.random() < 0.85 else -0.7)
     return norm(h + spectral(size, 3.2, rng, low=64) * 0.03 * h.std())
 
 
@@ -246,7 +253,7 @@ def height_cratered_saturated(size, seed):
     """Ancient highlands: saturated with overlapping, worn craters, then fresh small ones."""
     old = blur(height_cratered(size, seed), 2.5)
     rng = np.random.default_rng(seed + 100)
-    young = height_cratered_population(size, rng, 3000, 2.0, size / 40)
+    young = height_cratered_population(size, rng, 3000, 2.0 * px(size), size / 40)
     return norm(old * 0.8 + young * 0.5)
 
 
@@ -259,7 +266,7 @@ def height_cratered_population(size, rng, n, rmin, rmax):
         xs = np.arange(int(cx) - R, int(cx) + R + 1) % size
         gy, gx = np.meshgrid(np.arange(int(cy) - R, int(cy) + R + 1) - cy, np.arange(int(cx) - R, int(cx) + R + 1) - cx, indexing='ij')
         q = np.hypot(gy, gx) / r
-        depth = 0.25 * r ** 0.8
+        depth = 0.25 * (r / px(size)) ** 0.8
         w = np.clip((q - 0.3) / 0.7, 0, 1)
         bowl = -(1 - w * w * (3 - 2 * w)) * depth
         rim = 0.3 * depth * np.exp(-((q - 1) / 0.28) ** 2)
@@ -273,7 +280,7 @@ def height_cratered_sparse(size, seed):
     rng = np.random.default_rng(seed)
     plains = spectral(size, 4.6, rng, low=3) * 0.25
     wrinkles = (1 - np.abs(spectral(size, 3.6, rng, low=6))) ** 8
-    craters = height_cratered_population(size, rng, 500, 2.5, size / 30)
+    craters = height_cratered_population(size, rng, 500, 2.5 * px(size), size / 30)
     return norm(plains + norm(wrinkles) * 0.1 + craters * 0.6 + spectral(size, 3.2, rng, low=64) * 0.02)
 
 
@@ -294,6 +301,37 @@ KINDS = {'rock': height, 'ice': height_ice, 'cratered': height_cratered,
          'rock_lava': height_rock_lava, 'ice_snow': height_ice_snow, 'ice_chaos': height_ice_chaos,
          'ice_pitted': height_ice_pitted, 'cratered_saturated': height_cratered_saturated,
          'cratered_sparse': height_cratered_sparse, 'cratered_dusty': height_cratered_dusty}
+
+
+def normals_master(h, strength):
+    """Normals for a 4096 (or any) master tile whose 2048 downsample has the given slope, so both
+    packs show the same relief: the scale comes from the 2048 version's slopes."""
+    size = h.shape[0]
+    f = size // 2048
+    h2 = h.reshape(2048, f, 2048, f).mean((1, 3)) if f > 1 else h
+    dx2 = (np.roll(h2, -1, 1) - np.roll(h2, 1, 1)) * 0.5
+    dy2 = (np.roll(h2, -1, 0) - np.roll(h2, 1, 0)) * 0.5
+    scale = strength / (np.sqrt(dx2 ** 2 + dy2 ** 2).std() + 1e-9)
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5 * f   # per 2048-pixel, as the scale was measured
+    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5 * f
+    n = np.stack([-dx * scale, -dy * scale, np.ones_like(h)], -1).astype(np.float32)
+    return n / np.linalg.norm(n, axis=-1, keepdims=True)
+
+
+def write_packs(kind, paths, seed=7, master=4096):
+    """One relief at master size, written at each size in paths ({4096: path, 2048: path}): the
+    smaller ones are the master's own mip levels, so every pack shows the same ground."""
+    h = KINDS[kind](master, seed)
+    n = normals_master(h, STRENGTH[kind])
+    del h
+    for size in sorted(paths, reverse=True):
+        cur = n
+        while cur.shape[0] > size:
+            s2 = cur.shape[0] // 2
+            cur = cur.reshape(s2, 2, s2, 2, 3).mean((1, 3))
+            cur = cur / np.linalg.norm(cur, axis=-1, keepdims=True)
+        write_dds(paths[size], cur)
+    return n
 
 
 def normals(h, strength):
