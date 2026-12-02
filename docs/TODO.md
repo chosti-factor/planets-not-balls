@@ -402,3 +402,7 @@ its relief too). Only near views change: the star map and far views draw the sin
 - E Gas Giant Flow: Jupiter's layer moved by Akila's dense cloud flow map (experimental).
 - Offline check (matcheck): B, C, D changes load as intended; flow (A, C-Codos, E) can't be checked
   offline (the viewer ignores flow), files load without errors.
+- Haze test (user INI, [GameIniWhileFlying]): fScatteringScale 0.45 -> 0.9, fFarScatteringScale
+  0.3 -> 0.6, fAerosolDensityScale 0.12 -> 0.3 while flying. Log: the settings set when the ship
+  view starts. If the haze around atmosphere planets doesn't change, the game reads them only at
+  start: try them in StarfieldCustom.ini next.
