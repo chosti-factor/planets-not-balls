@@ -111,7 +111,7 @@ namespace PNB::Menu
 				"All close-up this near a planet's or moon's surface.", "Approach", "bPlanets" },
 
 			{ "Testing", "Ship model", "Ship", "fModelScale", "Ship model size", Kind::kFloat, 0.1f, 2.0f, "x%.2f",
-				"Test option: your ship's model drawn at this size in third-person flight (x1.00 its real size). Only the picture: it still collides and docks at its real size, and it changes its size next to stations and other ships too." },
+				"Switched off for now: 0.2.12 crashed scaling the ship's parts. The setting does nothing until a safer way is found." },
 
 			{ "Testing", "Transitions", "General", "fEaseSeconds", "Ease in (seconds)", Kind::kFloat, 0.0f, 3.0f, "%.2f",
 				"How long the camera takes to ease to new numbers: when a ship view starts, and between the flight and combat cameras (0: at once)." },

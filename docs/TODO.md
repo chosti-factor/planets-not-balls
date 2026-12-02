@@ -43,6 +43,17 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.13: HUD target list by search; ship model size off
+
+0.2.12 (12-02 02:32): "list not understood" still (begin/end at the array value +0x88 wasn't a
+list), and setting the ship model size to x2 crashed in ScaleShip (ShipCamera.cpp:567, a garbage
+child pointer from NiNode::children: the skill's own warning). Ship model size switched off.
+The list is now searched: pairs in the array value +0x000-0x2F8 and one pointer deeper +0x00-0xF8,
+kept if the entries have names and distances (at +0x18 in each value).
+1. Log: "HUD targets: found the ship HUD's target list at the array value +0x..", then
+   "N tracked", "Approach: ..." lines; or after 20 s "the array value at ..., raw:" (send it).
+2. Same flying as 0.2.11 (nothing selected, selected, a planet).
+
 ## Test 0.2.12: the ship HUD's target list, read where the game reads it
 
 0.2.11 (12-02 02:17): provider found at menu +0xA68 (the menu pointer is 0x190 into the object);

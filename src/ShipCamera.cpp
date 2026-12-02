@@ -417,12 +417,6 @@ namespace PNB::ShipCamera
 
 		// ---- main-thread pieces ----
 
-		struct ScaledShip
-		{
-			RE::NiPointer<RE::NiAVObject>                                root;
-			std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, float>> children;  // each part and its own scale
-		};
-		ScaledShip g_scaled;
 
 		struct AppliedOverride
 		{
@@ -523,51 +517,17 @@ namespace PNB::ShipCamera
 			}
 		}
 
-		// 0.2.8: the root's own scale did nothing on screen (0.2.7 test: x1.64 logged, the ship looked
-		// the same; the game writes the ship root's world transform itself). The parts under it are
-		// scaled instead, about the ship's origin.
-		void ScaleShip(RE::NiAVObject* a_shipRoot, bool a_active, float a_scale)
+		// Ship model size: switched off (0.2.13). 0.2.7 scaled the ship's root (nothing on screen:
+		// the game writes the root's transform itself); 0.2.8-0.2.12 scaled the parts under it, and
+		// the 0.2.12 test crashed there (ScaleShip, ShipCamera.cpp:567): walking a node's children
+		// isn't safe in this game version (CommonLibSF's NiNode layout; CCC SF crashed the same way
+		// on the player's 3D). Kept as a setting for a later, safer way.
+		void ScaleShip(RE::NiAVObject*, bool a_active, float)
 		{
-			const auto restore = [](const char* a_why) {
-				for (auto& [child, original] : g_scaled.children) {
-					if (child) {
-						child->local.scale = original;
-					}
-				}
-				g_scaled.children.clear();
-				g_scaled.root.reset();
-				REX::INFO("Ship model back to its own size ({})", a_why);
-			};
-			if (g_scaled.root && (!a_active || g_scaled.root.get() != a_shipRoot)) {
-				restore(!a_active ? "off" : "another ship");
-			}
-			if (!a_active || !a_shipRoot) {
-				return;
-			}
-			if (!IsClass(a_shipRoot, ".?AVNiNode@@") && !IsClass(a_shipRoot, ".?AVBSFadeNode@@")) {
-				static bool warned = false;
-				if (!warned) {
-					warned = true;
-					REX::WARN("Ship model: your ship's root is a {}, not a node; can't scale it", ClassName(a_shipRoot));
-				}
-				return;
-			}
-			if (!g_scaled.root) {
-				g_scaled.root.reset(a_shipRoot);
-				REX::INFO("Ship model shown at x{:.2f} (third-person flight only; it still collides and docks at its real size)", a_scale);
-			}
-			// Parts can come and go (a rebuilt ship): new ones are added as they appear.
-			for (auto& childPtr : static_cast<RE::NiNode*>(a_shipRoot)->children) {
-				auto* child = childPtr.get();
-				if (!child) {
-					continue;
-				}
-				auto it = std::ranges::find_if(g_scaled.children, [&](const auto& c) { return c.first.get() == child; });
-				if (it == g_scaled.children.end()) {
-					g_scaled.children.emplace_back(RE::NiPointer<RE::NiAVObject>(child), child->local.scale);
-					it = std::prev(g_scaled.children.end());
-				}
-				child->local.scale = it->second * a_scale;
+			static bool told = false;
+			if (a_active && !told) {
+				told = true;
+				REX::INFO("Ship model size is switched off in this version (0.2.12 crashed scaling the ship's parts); the setting does nothing for now");
 			}
 		}
 
@@ -824,8 +784,8 @@ namespace PNB::ShipCamera
 		{
 			bool           tried{ false };
 			bool           ok{ false };
-			int            arrayMode{ -1 };    // 0: {begin, end} in the array value at arrayOffset; 1: through the pointer at +8, then +0x38/+0x40
-			std::ptrdiff_t arrayOffset{ 0 };
+			std::ptrdiff_t first{ 0 };         // in the array value: begin/end here (second < 0), or a pointer to follow
+			std::ptrdiff_t second{ -1 };       // in the object that pointer leads to: begin/end
 			std::ptrdiff_t valueOffset{ -1 };  // the number inside each 0x20-byte UI value
 			std::string    why;
 		};
@@ -841,36 +801,17 @@ namespace PNB::ShipCamera
 			}
 		}
 
-		// The entries' {begin, end} for the layout given (count 0 if it doesn't look like one).
-		bool HudEntries(const std::uint8_t* a_provider, int a_mode, std::ptrdiff_t a_off, const std::uint8_t*& a_begin, std::size_t& a_count)
+		// A {begin, end} pair that holds whole entries (count 0-512).
+		bool EntryPair(const std::uint8_t* a_at, const std::uint8_t*& a_begin, std::size_t& a_count)
 		{
-			const std::uint8_t* value = a_provider + kHudTargetArray;
-			std::uintptr_t      pair[2]{};
-			if (a_mode == 2) {
-				// 0.2.12, from the game's code: the array value's data ("dataA", +0x50, what its
-				// +0x28 part's getter returns) keeps the entries' begin/end at +0x38/+0x40.
-				if (!ReadBytes(value + 0x88, pair, sizeof(pair))) {
-					return false;
-				}
-				if (pair[0] == 0 && pair[1] == 0) {
-					a_begin = nullptr;
-					a_count = 0;
-					return true;
-				}
-			} else if (a_mode == 0) {
-				if (!ReadBytes(value + a_off, pair, sizeof(pair))) {
-					return false;
-				}
-			} else {
-				std::uintptr_t inner = 0;
-				if (!ReadBytes(value + 8, &inner, sizeof(inner)) || inner < 0x10000) {
-					return false;
-				}
-				std::uintptr_t obj = 0;
-				if (!ReadBytes(reinterpret_cast<const void*>(inner), &obj, sizeof(obj)) || obj < 0x10000 ||
-					!ReadBytes(reinterpret_cast<const void*>(obj + 0x38), pair, sizeof(pair))) {
-					return false;
-				}
+			std::uintptr_t pair[2]{};
+			if (!ReadBytes(a_at, pair, sizeof(pair))) {
+				return false;
+			}
+			if (pair[0] == 0 && pair[1] == 0) {
+				a_begin = nullptr;
+				a_count = 0;
+				return true;
 			}
 			if (pair[0] < 0x10000 || pair[1] < pair[0] || (pair[1] - pair[0]) % kHudEntrySize != 0 || (pair[1] - pair[0]) / kHudEntrySize > 512) {
 				return false;
@@ -878,6 +819,20 @@ namespace PNB::ShipCamera
 			a_begin = reinterpret_cast<const std::uint8_t*>(pair[0]);
 			a_count = (pair[1] - pair[0]) / kHudEntrySize;
 			return true;
+		}
+
+		// The entries along a path: the array value + first, or the object whose pointer sits there + second.
+		bool HudEntries(const std::uint8_t* a_provider, std::ptrdiff_t a_first, std::ptrdiff_t a_second, const std::uint8_t*& a_begin, std::size_t& a_count)
+		{
+			const std::uint8_t* value = a_provider + kHudTargetArray;
+			if (a_second < 0) {
+				return EntryPair(value + a_first, a_begin, a_count);
+			}
+			std::uintptr_t p = 0;
+			if (!ReadBytes(value + a_first, &p, sizeof(p)) || p < 0x10000) {
+				return false;
+			}
+			return EntryPair(reinterpret_cast<const std::uint8_t*>(p) + a_second, a_begin, a_count);
 		}
 
 		bool Printable(const char* a_s)
@@ -965,49 +920,85 @@ namespace PNB::ShipCamera
 			return m + at;
 		}
 
-		// The layout, found on the first list with entries: the value offset that gives every entry a
-		// finite distance >= 0 and an angle of 0-181 degrees.
+		// How many of the first entries (up to 8) look like targets: a name, and a distance that's a
+		// number from 0 to about 1,000 AU (numbers at +0x18 in each value, from the game's code).
+		int EntriesLookRight(const std::uint8_t* a_begin, std::size_t a_count)
+		{
+			if (!a_begin || a_count == 0) {
+				return 0;
+			}
+			int good = 0;
+			for (std::size_t i = 0; i < a_count && i < 8; ++i) {
+				const auto* e = a_begin + i * kHudEntrySize;
+				char        name[64];
+				ReadName(e + kEntryName + 0x18, name);
+				const float d = FloatAt(e, kEntryDistance, 0x18);
+				if (!name[0] || !std::isfinite(d) || d < 0.0f || d > 1.5e14f) {
+					return 0;  // one wrong entry: not the list
+				}
+				++good;
+			}
+			return good;
+		}
+
+		// The list, looked for once it has entries (0.2.13): every {begin, end} pair in the array
+		// value (+0x000 to +0x2F8) and in the objects its pointers lead to (+0x00 to +0xF8), kept if
+		// its entries have names and distances. 0.2.11 and 0.2.12 guessed one place each and missed.
 		void LearnHudLayout(const std::uint8_t* a_provider)
 		{
-			// 0.2.12: the layout read from the game's code (entries at the array value +0x88, each
-			// value's number at +0x18), checked: a list (begin <= end, whole entries); an empty
-			// one is fine. 0.2.11 looked at +0x00-0x58 and through +0x08 and found nothing.
-			{
-				const std::uint8_t* begin = nullptr;
-				std::size_t         count = 0;
-				if (HudEntries(a_provider, 2, 0x88, begin, count)) {
-					g_hud.ok = true;
-					g_hud.arrayMode = 2;
-					g_hud.arrayOffset = 0x88;
-					g_hud.valueOffset = 0x18;
-					REX::INFO("HUD targets: found the ship HUD's target list ({} entries now; begin/end at the array value +0x88, numbers at +0x18)", count);
-					return;
-				}
-			}
-			for (int mode = 0; mode < 2 && !g_hud.ok; ++mode) {
-				for (std::ptrdiff_t off = 0; off <= (mode == 0 ? 0x58 : 0); off += 8) {
+			const std::uint8_t* value = a_provider + kHudTargetArray;
+			int                 bestGood = 0;
+			for (std::ptrdiff_t first = 0; first <= 0x2F8; first += 8) {
+				for (std::ptrdiff_t second = -1; second <= 0xF8; second += (second < 0 ? 1 : 8)) {
 					const std::uint8_t* begin = nullptr;
 					std::size_t         count = 0;
-					if (!HudEntries(a_provider, mode, off, begin, count) || count == 0) {
+					if (!HudEntries(a_provider, first, second, begin, count) || count == 0) {
+						if (second < 0) {
+							std::uintptr_t p = 0;
+							if (!ReadBytes(value + first, &p, sizeof(p)) || p < 0x10000) {
+								break;  // not a pointer: nothing to follow
+							}
+						}
 						continue;
 					}
-					for (std::ptrdiff_t v = 0x08; v <= 0x18; v += 4) {
-						bool good = true;
-						for (std::size_t i = 0; i < count && good; ++i) {
-							const auto* e = begin + i * kHudEntrySize;
-							const float d = FloatAt(e, kEntryDistance, v);
-							const float a = FloatAt(e, kEntryAngle, v);
-							good = std::isfinite(d) && d >= 0.0f && std::isfinite(a) && a >= 0.0f && a <= 181.0f;
-						}
-						if (good) {
-							g_hud.ok = true;
-							g_hud.arrayMode = mode;
-							g_hud.arrayOffset = off;
-							g_hud.valueOffset = v;
-							REX::INFO("HUD targets: found the ship HUD's target list ({} entries; {} +0x{:X}; numbers at +0x{:X} in each value)",
-								count, mode == 0 ? "begin/end in the array value at" : "through the array value's pointer, begin/end at", mode == 0 ? off : 0x38, v);
-							return;
-						}
+					const int good = EntriesLookRight(begin, count);
+					if (good > bestGood) {
+						bestGood = good;
+						g_hud.ok = true;
+						g_hud.first = first;
+						g_hud.second = second;
+						g_hud.valueOffset = 0x18;
+					}
+				}
+			}
+			if (g_hud.ok) {
+				REX::INFO("HUD targets: found the ship HUD's target list at the array value +0x{:X}{} ({} entr{} checked)", g_hud.first,
+					g_hud.second < 0 ? std::string{} : std::format(", then +0x{:X} in the object it points to", g_hud.second), bestGood, bestGood == 1 ? "y" : "ies");
+			}
+		}
+
+		// Once, for decoding: the array value and the objects its first pointers lead to, raw.
+		void DumpHudValue(const std::uint8_t* a_provider)
+		{
+			const std::uint8_t* value = a_provider + kHudTargetArray;
+			const auto          dump = [](const std::uint8_t* a_at, std::size_t a_n) {
+				std::string hex;
+				for (std::size_t i = 0; i < a_n; i += 8) {
+					std::uint64_t q = 0;
+					ReadBytes(a_at + i, &q, 8);
+					hex += std::format("{}{:016X}", i % 0x40 == 0 ? std::format("\n    +{:03X}:", i) : std::string{ " " }, q);
+				}
+				return hex;
+			};
+			REX::INFO("HUD targets: the array value at {:X}, raw:{}", reinterpret_cast<std::uintptr_t>(value), dump(value, 0x300));
+			int followed = 0;
+			for (std::ptrdiff_t off = 0; off < 0x300 && followed < 12; off += 8) {
+				std::uintptr_t p = 0;
+				if (ReadBytes(value + off, &p, sizeof(p)) && p >= 0x10000 && (p >> 44) == 0 && (p & 7) == 0) {
+					std::uint8_t probe = 0;
+					if (ReadBytes(reinterpret_cast<const void*>(p), &probe, 1)) {
+						++followed;
+						REX::INFO("HUD targets:   +0x{:X} -> {:X}:{}", off, p, dump(reinterpret_cast<const std::uint8_t*>(p), 0x100));
 					}
 				}
 			}
@@ -1023,27 +1014,25 @@ namespace PNB::ShipCamera
 				return false;
 			}
 			if (!g_hud.ok) {
+				static auto nextLearn = Clock::now();
+				if (Clock::now() < nextLearn) {
+					return false;
+				}
+				nextLearn = Clock::now() + 1s;  // a few thousand guarded reads: once a second at most
 				LearnHudLayout(provider);
+				static bool dumpedValue = false;
+				static auto firstTry = Clock::now();
+				if (!g_hud.ok && !dumpedValue && Clock::now() - firstTry > 20s) {
+					dumpedValue = true;  // twenty seconds of flight without finding it: the raw data, once
+					DumpHudValue(provider);
+				}
 				if (!g_hud.ok) {
-					static auto nextDump = Clock::now();
-					if (Clock::now() >= nextDump) {
-						nextDump = Clock::now() + 30s;
-						std::uint8_t raw[0x60]{};
-						ReadBytes(provider + kHudTargetArray, raw, sizeof(raw));
-						std::string hex;
-						for (std::size_t i = 0; i < sizeof(raw); i += 8) {
-							std::uint64_t q = 0;
-							std::memcpy(&q, raw + i, 8);
-							hex += std::format(" {:016X}", q);
-						}
-						REX::INFO("HUD targets: list not understood yet; its value:{}", hex);
-					}
 					return false;
 				}
 			}
 			const std::uint8_t* begin = nullptr;
 			std::size_t         count = 0;
-			if (!HudEntries(provider, g_hud.arrayMode, g_hud.arrayOffset, begin, count)) {
+			if (!HudEntries(provider, g_hud.first, g_hud.second, begin, count)) {
 				return false;
 			}
 			static bool dumped = false;

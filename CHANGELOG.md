@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.13 - 2026-12-02 (test build)
+
+### Fixed
+- Setting the ship model size crashed the game (0.2.12; scaling the ship's parts). The option is
+  switched off for now and does nothing.
+- The ship HUD's target list still wasn't found in 0.2.12. It's now looked for across the HUD's
+  target data and what it points to, and only accepted when its entries have names and
+  distances. If it still isn't found after 20 seconds of flight, the log gets the raw data once,
+  enough to place it without another test.
+
 ## 0.2.12 - 2026-12-02 (test build)
 
 ### Fixed
