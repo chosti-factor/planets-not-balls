@@ -1078,6 +1078,55 @@ namespace PNB::ShipCamera
 			return a_id ? RE::TESForm::LookupByID(a_id) : nullptr;
 		}
 
+		// The reference under the crosshair (0.2.14, another route): the game's crosshair pick
+		// (a pointer at exe RVA 0x61EFF10, then its object's +0xD0; the same chain a Papyrus
+		// extender's "GetCrosshairRef" reads), checked by its form ID.
+		constexpr std::uintptr_t kCrosshairPickRva = 0x61EFF10;
+
+		RE::TESObjectREFR* CrosshairRef()
+		{
+			std::uintptr_t p = 0, q = 0, r = 0;
+			if (!ReadBytes(reinterpret_cast<const void*>(REL::Offset(kCrosshairPickRva).address()), &p, sizeof(p)) || p < 0x10000 ||
+				!ReadBytes(reinterpret_cast<const void*>(p), &q, sizeof(q)) || q < 0x10000 ||
+				!ReadBytes(reinterpret_cast<const void*>(q + 0xD0), &r, sizeof(r)) || r < 0x10000) {
+				return nullptr;
+			}
+			std::uint32_t id = 0;
+			if (!ReadBytes(reinterpret_cast<const void*>(r + 0x28), &id, sizeof(id)) || id == 0) {
+				return nullptr;
+			}
+			auto* form = RE::TESForm::LookupByID(id);
+			if (reinterpret_cast<std::uintptr_t>(form) != r) {
+				return nullptr;  // not a form that is what it says it is
+			}
+			const auto type = form->GetFormType();
+			return type == RE::FormType::kREFR || type == RE::FormType::kACHR ? static_cast<RE::TESObjectREFR*>(form) : nullptr;
+		}
+
+		// A reference measured from your ship: to its bounds, its kind by its base form.
+		bool MeasureRef(RE::TESObjectREFR* a_ref, RE::TESObjectREFR* a_ship, RE::NiAVObject* a_shipRoot, float& a_distance, float& a_radius, bool& a_isShip)
+		{
+			auto* obj = a_ref ? Root3D(a_ref) : nullptr;
+			if (!obj || obj == a_shipRoot || a_ref == a_ship) {
+				return false;
+			}
+			RE::NiPoint3 centre = obj->worldBound.center;
+			a_radius = obj->worldBound.radius;
+			if (!(a_radius > 0.0f && a_radius < 50000.0f) || !Finite(centre)) {
+				centre = obj->world.translate;
+				a_radius = 0.0f;
+			}
+			const float centreDistance = Length(Sub(centre, a_shipRoot->world.translate));
+			if (!std::isfinite(centreDistance)) {
+				return false;
+			}
+			a_distance = std::max(0.0f, centreDistance - a_radius);
+			auto* base = a_ref->data.objectReference.get();
+			auto  shipBase = a_ship->GetBaseObject();
+			a_isShip = base && shipBase && base->GetFormType() == shipBase->GetFormType();
+			return true;
+		}
+
 		// Main thread, a few times a second: the object your ship faces (the nearest one ahead, or in
 		// any direction in the experimental mode), by kind, and the blend it calls for. Ships are the
 		// references whose base is the same kind of form as your own ship's; stations and structures
@@ -1148,6 +1197,43 @@ namespace PNB::ShipCamera
 						}
 						return;
 					}
+				}
+			}
+
+			// 0.2.14, second route: the reference under the crosshair (when nothing is selected).
+			{
+				static RE::TESObjectREFR* lastRef = nullptr;
+				auto*                     ref = CrosshairRef();
+				float                     distance = 0.0f, radius = 0.0f;
+				bool                      isShip = false;
+				const bool                measured = ref && MeasureRef(ref, a_ship, a_shipRoot, distance, radius, isShip);
+				if (ref != lastRef) {
+					lastRef = ref;
+					if (ref) {
+						auto* base = ref->data.objectReference.get();
+						REX::INFO("Under the crosshair: {:08X} (base {:08X}, form type 0x{:02X}){}", ref->GetFormID(), base ? base->GetFormID() : 0,
+							base ? static_cast<std::uint8_t>(base->GetFormType()) : 0, measured ? std::format(", {:.0f} m away", distance) : std::string{ ", not measurable" });
+					} else {
+						REX::INFO("Under the crosshair: nothing");
+					}
+				}
+				if (measured) {
+					const auto  kind = isShip ? ApproachKind::kShip : ApproachKind::kStation;
+					const float t01 = ApproachT(isShip ? a.ships : a.stations, distance);
+					g_approachT.store(t01, std::memory_order_relaxed);
+					{
+						std::scoped_lock lock(g_approachTextMutex);
+						g_approachText = std::format("crosshair {} {:.0f} m - {:.0f}% close-up", KindName(kind), distance, t01 * 100.0f);
+					}
+					static auto  nextLog = Clock::now();
+					static float lastT = -1.0f;
+					if (Clock::now() >= nextLog && std::abs(t01 - lastT) > 0.05f) {
+						nextLog = Clock::now() + 5s;
+						lastT = t01;
+						REX::INFO("Approach: under the crosshair {:08X} ({}) {:.0f} m away ({:.0f} m across) - {:.0f}% of the way to the close-up camera",
+							ref->GetFormID(), KindName(kind), distance, radius * 2.0f, t01 * 100.0f);
+					}
+					return;
 				}
 			}
 

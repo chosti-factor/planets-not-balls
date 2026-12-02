@@ -53,7 +53,10 @@ planet distance; not called yet (its calling convention isn't worked out).
 1. Select a ship, then the staryard: "Selected target: ..., a TESObjectREFR (form type 0x..),
    base ... form type 0x.." and "Approach: your selected target ... m away ...", the camera shifts.
 2. Select a planet: "Selected target: ... a <planet class>"; then the HUD list's lines (if found).
-3. Nothing selected: the HUD list as in 0.2.13 ("found the ship HUD's target list" or the raw dump).
+3. Nothing selected, a ship or the staryard in the middle of the screen: "Under the crosshair:
+   ... m away" (the game's crosshair pick, exe RVA 0x61EFF10 -> [p] -> +0xD0, checked by form ID;
+   from the same Papyrus extender's GetCrosshairRef). Does it work in a ship at all?
+4. Nothing selected: the HUD list as in 0.2.13 ("found the ship HUD's target list" or the raw dump).
 
 ## Test 0.2.13: HUD target list by search; ship model size off
 

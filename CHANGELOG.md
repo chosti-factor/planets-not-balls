@@ -7,6 +7,8 @@
   ship to it: the game keeps the selected target in one place, and the plugin reads it from
   there. Ships and stations work this way; a selected planet or star goes on to the ship HUD's
   list. The log names each selected target ("Selected target: ...").
+- With nothing selected, the object under the crosshair, from the game's own crosshair pick
+  ("Under the crosshair: ..." in the log).
 - Still in: the ship HUD's target list, searched for as in 0.2.13, for planets and for the
   nearest target ahead when nothing is selected.
 
