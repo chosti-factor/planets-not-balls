@@ -184,6 +184,7 @@ namespace PNB
 		}
 		ReadInto(L"Approach", L"fAheadAngle", approach.aheadAngle, 5.0f, 90.0f);
 		ReadInto(L"Approach", L"fMinStructureRadius", approach.minStructureRadius, 0.0f, 1000.0f);
+		ReadInto(L"Approach", L"bSearchObjects", approach.searchObjects);
 		for (auto [kind, prefix] : { std::pair{ &approach.ships, L"Ships" }, std::pair{ &approach.stations, L"Stations" }, std::pair{ &approach.planets, L"Planets" } }) {
 			const std::wstring p{ prefix };
 			ReadInto(L"Approach", (L"b" + p).c_str(), kind->enabled);

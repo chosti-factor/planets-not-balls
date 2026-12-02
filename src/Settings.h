@@ -71,6 +71,7 @@ namespace PNB
 			ApproachKind stations{ true, 3000.0f, 500.0f };
 			ApproachKind planets{ true, 2000.0f, 200.0f };  // km to the surface (not found in the game yet)
 			float        minStructureRadius{ 40.0f };      // smaller objects (crates, debris) don't count
+			bool         searchObjects{ false };           // experimental: also look through the cell and the 3D scene
 		};
 		Approach approach;
 

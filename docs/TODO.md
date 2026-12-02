@@ -43,6 +43,25 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.11: the ship HUD's target list
+
+0.2.10 test (12-02 01:52): the cell's list held only your ship; no pointer from a model back to its
+reference; the HUD text showed names and distances (ships in M, planets in KM/LS/AU) but only for
+the selected target or with the scanner open. The HUD's data provider (SpaceshipHudMenu +0x8D8,
+"targetArray" of 0x220-byte entries: name +0x30, screen x/y +0x50/+0x70, distance +0xF0,
+angleToCrosshair +0x110; iInfoTargetIndex +0x2E8, iHoverTargetIndex +0x308; each a 0x20-byte UI
+value, number offset found at runtime) is read directly in 0.2.11.
+1. Log: "HUD targets: found the ship HUD's target list (N entries ...)" then "HUD targets: N
+   tracked (selected #.., under the crosshair #..): 'name' d m, a deg; ..." - are the names and
+   distances right? Compare with the HUD text lines (bLogShipHud) when one is selected.
+   If instead "list not understood yet; its value: ..." - send the log, the raw value is in it.
+2. Fly at a ship and the staryard with nothing selected: "Approach: the nearest target ahead ...".
+3. Select one: "Approach: your selected target '...'".
+4. Near a planet or moon: "(planet or moon) ... km" in the on-screen line; with planets'
+   distances 2,000-200 km the camera shifts below 2,000 km (Akila was 8,582 km in orbit, so
+   it may not shift in orbit: tell me the distances you'd want).
+5. Ship model size, x1.5: bigger now?
+
 ## Test 0.2.10: objects from the scene
 
 0.2.9 test (12-02 01:35): the cell's list is at CommonLibSF's +0x80 and the reference's cell at

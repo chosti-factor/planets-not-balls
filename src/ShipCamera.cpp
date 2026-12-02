@@ -791,6 +791,253 @@ namespace PNB::ShipCamera
 			}
 		}
 
+		// ---- the ship HUD's own target list (0.2.11) ----
+		// The game feeds the ship HUD from a data provider in SpaceshipHudMenu (constructor at ID
+		// 89293, provider at menu +0x8D8, vtable RVA 0x4C72540 in 1.16.244): "targetArray", one
+		// 0x220-byte entry per target the HUD tracks (name, screen position, distance,
+		// angleToCrosshair, ...), and "iInfoTargetIndex" (the target you selected) and
+		// "iHoverTargetIndex". Each value is a 0x20-byte UI value whose number sits at one offset
+		// in it; that offset and where the array keeps its entries are found by looking, once, and
+		// checked on every read.
+		constexpr std::ptrdiff_t kHudProvider = 0x8D8;
+		constexpr std::uintptr_t kHudProviderVtableRva = 0x4C72540;
+		constexpr std::ptrdiff_t kHudTargetArray = 0x48;    // provider + 0x20 + 0x28
+		constexpr std::ptrdiff_t kHudInfoIndex = 0x2E8;     // provider + 0x48 + 0x2A0
+		constexpr std::ptrdiff_t kHudHoverIndex = 0x308;    // provider + 0x48 + 0x2C0
+		constexpr std::size_t    kHudEntrySize = 0x220;
+		constexpr std::ptrdiff_t kEntryName = 0x30;
+		constexpr std::ptrdiff_t kEntryScreenX = 0x50;
+		constexpr std::ptrdiff_t kEntryScreenY = 0x70;
+		constexpr std::ptrdiff_t kEntryDistance = 0xF0;
+		constexpr std::ptrdiff_t kEntryAngle = 0x110;
+
+		struct HudTarget
+		{
+			char  name[64]{};
+			float distance{ 0.0f };  // as the game gives it (metres, expected)
+			float angle{ 0.0f };     // degrees from the crosshair, expected
+			float x{ 0.0f };
+			float y{ 0.0f };
+		};
+
+		struct HudLayout
+		{
+			bool           tried{ false };
+			bool           ok{ false };
+			int            arrayMode{ -1 };    // 0: {begin, end} in the array value at arrayOffset; 1: through the pointer at +8, then +0x38/+0x40
+			std::ptrdiff_t arrayOffset{ 0 };
+			std::ptrdiff_t valueOffset{ -1 };  // the number inside each 0x20-byte UI value
+			std::string    why;
+		};
+		HudLayout g_hud;
+
+		bool ReadBytes(const void* a_at, void* a_out, std::size_t a_n)
+		{
+			__try {
+				std::memcpy(a_out, a_at, a_n);
+				return true;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+		}
+
+		// The entries' {begin, end} for the layout given (count 0 if it doesn't look like one).
+		bool HudEntries(const std::uint8_t* a_provider, int a_mode, std::ptrdiff_t a_off, const std::uint8_t*& a_begin, std::size_t& a_count)
+		{
+			const std::uint8_t* value = a_provider + kHudTargetArray;
+			std::uintptr_t      pair[2]{};
+			if (a_mode == 0) {
+				if (!ReadBytes(value + a_off, pair, sizeof(pair))) {
+					return false;
+				}
+			} else {
+				std::uintptr_t inner = 0;
+				if (!ReadBytes(value + 8, &inner, sizeof(inner)) || inner < 0x10000) {
+					return false;
+				}
+				std::uintptr_t obj = 0;
+				if (!ReadBytes(reinterpret_cast<const void*>(inner), &obj, sizeof(obj)) || obj < 0x10000 ||
+					!ReadBytes(reinterpret_cast<const void*>(obj + 0x38), pair, sizeof(pair))) {
+					return false;
+				}
+			}
+			if (pair[0] < 0x10000 || pair[1] < pair[0] || (pair[1] - pair[0]) % kHudEntrySize != 0 || (pair[1] - pair[0]) / kHudEntrySize > 512) {
+				return false;
+			}
+			a_begin = reinterpret_cast<const std::uint8_t*>(pair[0]);
+			a_count = (pair[1] - pair[0]) / kHudEntrySize;
+			return true;
+		}
+
+		bool Printable(const char* a_s)
+		{
+			if (!a_s || !a_s[0]) {
+				return false;
+			}
+			for (int i = 0; i < 63 && a_s[i]; ++i) {
+				if (static_cast<unsigned char>(a_s[i]) < 0x20) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		// The name: a game string (BSFixedString) or a plain char pointer, copied out.
+		void ReadName(const void* a_at, char (&a_out)[64])
+		{
+			a_out[0] = 0;
+			__try {
+				const char* s = reinterpret_cast<const RE::BSFixedString*>(a_at)->c_str();
+				if (!Printable(s)) {
+					s = *reinterpret_cast<const char* const*>(a_at);
+				}
+				if (Printable(s)) {
+					std::size_t i = 0;
+					for (; i < 63 && s[i]; ++i) {
+						a_out[i] = s[i];
+					}
+					a_out[i] = 0;
+				}
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				a_out[0] = 0;
+			}
+		}
+
+		float FloatAt(const std::uint8_t* a_entry, std::ptrdiff_t a_field, std::ptrdiff_t a_value)
+		{
+			float f = std::numeric_limits<float>::quiet_NaN();
+			ReadBytes(a_entry + a_field + a_value, &f, sizeof(f));
+			return f;
+		}
+
+		const std::uint8_t* HudProvider()
+		{
+			auto* ui = RE::UI::GetSingleton();
+			if (!ui) {
+				return nullptr;
+			}
+			static const RE::BSFixedString name{ "SpaceshipHudMenu" };
+			if (!ui->IsMenuOpen(name)) {
+				return nullptr;
+			}
+			auto  menu = ui->GetMenu(name);
+			auto* m = reinterpret_cast<const std::uint8_t*>(menu.get());
+			if (!m) {
+				return nullptr;
+			}
+			// Where the constructor put it (+0x8D8); if the menu pointer is another base of the
+			// object, looked for nearby, once.
+			static std::ptrdiff_t at = kHudProvider;
+			static bool           searched = false;
+			const std::uintptr_t  want = REL::Offset(kHudProviderVtableRva).address();
+			std::uintptr_t        vt = 0;
+			if (!ReadBytes(m + at, &vt, sizeof(vt)) || vt != want) {
+				if (searched) {
+					return nullptr;
+				}
+				searched = true;
+				at = -1;
+				for (std::ptrdiff_t off = -0x400; off <= 0x3000; off += 8) {
+					if (ReadBytes(m + off, &vt, sizeof(vt)) && vt == want) {
+						at = off;
+						break;
+					}
+				}
+				if (at < -0x400 || at == -1) {
+					g_hud.why = std::format("the ship HUD menu ({}) has no target provider near it", ClassName(m));
+					REX::WARN("HUD targets: {}; the approach camera has nothing to go on", g_hud.why);
+					at = kHudProvider;
+					return nullptr;
+				}
+				REX::INFO("HUD targets: the target provider is at menu {}0x{:X} (expected +0x{:X})", at < 0 ? "-" : "+", at < 0 ? -at : at, kHudProvider);
+			}
+			return m + at;
+		}
+
+		// The layout, found on the first list with entries: the value offset that gives every entry a
+		// finite distance >= 0 and an angle of 0-181 degrees.
+		void LearnHudLayout(const std::uint8_t* a_provider)
+		{
+			for (int mode = 0; mode < 2 && !g_hud.ok; ++mode) {
+				for (std::ptrdiff_t off = 0; off <= (mode == 0 ? 0x58 : 0); off += 8) {
+					const std::uint8_t* begin = nullptr;
+					std::size_t         count = 0;
+					if (!HudEntries(a_provider, mode, off, begin, count) || count == 0) {
+						continue;
+					}
+					for (std::ptrdiff_t v = 0x08; v <= 0x18; v += 4) {
+						bool good = true;
+						for (std::size_t i = 0; i < count && good; ++i) {
+							const auto* e = begin + i * kHudEntrySize;
+							const float d = FloatAt(e, kEntryDistance, v);
+							const float a = FloatAt(e, kEntryAngle, v);
+							good = std::isfinite(d) && d >= 0.0f && std::isfinite(a) && a >= 0.0f && a <= 181.0f;
+						}
+						if (good) {
+							g_hud.ok = true;
+							g_hud.arrayMode = mode;
+							g_hud.arrayOffset = off;
+							g_hud.valueOffset = v;
+							REX::INFO("HUD targets: found the ship HUD's target list ({} entries; {} +0x{:X}; numbers at +0x{:X} in each value)",
+								count, mode == 0 ? "begin/end in the array value at" : "through the array value's pointer, begin/end at", mode == 0 ? off : 0x38, v);
+							return;
+						}
+					}
+				}
+			}
+		}
+
+		// Main thread. False if the list can't be read; a_info / a_hover: -1 if none.
+		bool ReadHudTargets(std::vector<HudTarget>& a_out, int& a_info, int& a_hover)
+		{
+			a_out.clear();
+			a_info = a_hover = -1;
+			const auto* provider = HudProvider();
+			if (!provider) {
+				return false;
+			}
+			if (!g_hud.ok) {
+				LearnHudLayout(provider);
+				if (!g_hud.ok) {
+					static auto nextDump = Clock::now();
+					if (Clock::now() >= nextDump) {
+						nextDump = Clock::now() + 30s;
+						std::uint8_t raw[0x60]{};
+						ReadBytes(provider + kHudTargetArray, raw, sizeof(raw));
+						std::string hex;
+						for (std::size_t i = 0; i < sizeof(raw); i += 8) {
+							std::uint64_t q = 0;
+							std::memcpy(&q, raw + i, 8);
+							hex += std::format(" {:016X}", q);
+						}
+						REX::INFO("HUD targets: list not understood yet; its value:{}", hex);
+					}
+					return false;
+				}
+			}
+			const std::uint8_t* begin = nullptr;
+			std::size_t         count = 0;
+			if (!HudEntries(provider, g_hud.arrayMode, g_hud.arrayOffset, begin, count)) {
+				return false;
+			}
+			for (std::size_t i = 0; i < count && i < 256; ++i) {
+				const auto* e = begin + i * kHudEntrySize;
+				HudTarget   t;
+				ReadName(e + kEntryName + g_hud.valueOffset, t.name);
+				t.distance = FloatAt(e, kEntryDistance, g_hud.valueOffset);
+				t.angle = FloatAt(e, kEntryAngle, g_hud.valueOffset);
+				t.x = FloatAt(e, kEntryScreenX, g_hud.valueOffset);
+				t.y = FloatAt(e, kEntryScreenY, g_hud.valueOffset);
+				a_out.push_back(t);
+			}
+			std::int32_t info = -1, hover = -1;
+			ReadBytes(provider + kHudInfoIndex + g_hud.valueOffset, &info, sizeof(info));
+			ReadBytes(provider + kHudHoverIndex + g_hud.valueOffset, &hover, sizeof(hover));
+			a_info = info >= 0 && static_cast<std::size_t>(info) < a_out.size() ? info : -1;
+			a_hover = hover >= 0 && static_cast<std::size_t>(hover) < a_out.size() ? hover : -1;
+			return true;
+		}
+
 		// Main thread, a few times a second: the object your ship faces (the nearest one ahead, or in
 		// any direction in the experimental mode), by kind, and the blend it calls for. Ships are the
 		// references whose base is the same kind of form as your own ship's; stations and structures
@@ -809,6 +1056,98 @@ namespace PNB::ShipCamera
 					std::scoped_lock lock(g_approachTextMutex);
 					g_approachText.clear();
 				}
+				return;
+			}
+			// 0.2.11: the ship HUD's own target list first (the game's measure, every target it tracks).
+			{
+				static std::vector<HudTarget> hud;
+				int                           info = -1, hover = -1;
+				if (ReadHudTargets(hud, info, hover)) {
+					ApproachPick best{};
+					const char*  source = "";
+					const auto   consider = [&](int i, const char* a_source) {
+						const auto&  t = hud[i];
+						ApproachKind kind = ApproachKind::kShip;
+						float        t01 = 0.0f;
+						if (t.distance > 100000.0f) {  // over 100 km: a planet or moon (ships and stations show within a few km)
+							kind = ApproachKind::kPlanet;
+							t01 = ApproachT(a.planets, t.distance / 1000.0f);
+						} else {
+							// Ship or station: by the name for now (the type is in another HUD list, not read yet).
+							static constexpr std::array kStationWords{ "Staryard", "Station", "Outpost", "The Den", "The Eye", "The Key", "Shipyard",
+								"Spacedock", "Hub", "Relay", "Satellite", "Platform", "Port" };
+							const std::string_view n{ t.name };
+							if (std::ranges::any_of(kStationWords, [&](const char* w) { return n.find(w) != std::string_view::npos; })) {
+								kind = ApproachKind::kStation;
+							}
+							t01 = ApproachT(kind == ApproachKind::kStation ? a.stations : a.ships, t.distance);
+						}
+						const bool better = best.kind == ApproachKind::kNone || t01 > best.t || (t01 == best.t && t.distance < best.distance);
+						if (better) {
+							best = { nullptr, kind, t.distance, 0.0f, t.angle, t01 };
+							source = a_source;
+						}
+						return better;
+					};
+					static int pickedIndex = -1;
+					int        picked = -1;
+					if (info >= 0) {
+						consider(info, "your selected target");
+						picked = info;
+					} else {
+						for (int i = 0; i < static_cast<int>(hud.size()); ++i) {
+							const bool ahead = a.objects == 2 || hud[i].angle <= a.aheadAngle;
+							if (ahead && consider(i, a.objects == 2 ? "the nearest target around you" : "the nearest target ahead")) {
+								picked = i;
+							}
+						}
+					}
+					if (best.t <= 0.0f) {
+						best.t = 0.0f;
+					}
+					g_approachT.store(best.t, std::memory_order_relaxed);
+					{
+						std::scoped_lock lock(g_approachTextMutex);
+						g_approachText = picked < 0 ? "nothing near" :
+						                 std::format("{} ({}) {} - {:.0f}% close-up", static_cast<const char*>(hud[picked].name), KindName(best.kind),
+											 best.kind == ApproachKind::kPlanet ? std::format("{:.0f} km", best.distance / 1000.0f) : std::format("{:.0f} m", best.distance), best.t * 100.0f);
+					}
+					// The log: the list once, then the pick when it changes (and every 5 s while blending).
+					static bool listed = false;
+					static auto nextLog = Clock::now();
+					static float lastT = -1.0f;
+					const auto now = Clock::now();
+					if (!listed && !hud.empty()) {
+						listed = true;
+						std::string list;
+						for (std::size_t i = 0; i < hud.size() && i < 12; ++i) {
+							list += std::format("{}'{}' {:.0f} m, {:.0f} deg", i ? "; " : "", static_cast<const char*>(hud[i].name), hud[i].distance, hud[i].angle);
+						}
+						REX::INFO("HUD targets: {} tracked (selected #{}, under the crosshair #{}): {}", hud.size(), info, hover, list);
+					}
+					if (picked != pickedIndex || (now >= nextLog && std::abs(best.t - lastT) > 0.05f)) {
+						nextLog = now + 5s;
+						pickedIndex = picked;
+						lastT = best.t;
+						if (picked >= 0) {
+							REX::INFO("Approach: {} '{}' ({}, by its name) {:.0f} m away, {:.0f} degrees off the crosshair - {:.0f}% of the way to the close-up camera",
+								source, static_cast<const char*>(hud[picked].name), KindName(best.kind), best.distance, best.angle, best.t * 100.0f);
+						} else {
+							REX::INFO("Approach: no HUD target {} ({} tracked); the camera's own numbers", a.objects == 2 ? "around you" : "ahead", hud.size());
+						}
+					}
+					return;
+				}
+			}
+
+			// The old search (0.2.8-0.2.10): the cell's list held only your ship and the scene gave
+			// nothing; CCC SF crashed on load reading cells' references. Experimental, off by default.
+			if (!a.searchObjects) {
+				if (g_approachT.load(std::memory_order_relaxed) != 0.0f) {
+					g_approachT.store(0.0f, std::memory_order_relaxed);
+				}
+				std::scoped_lock lock(g_approachTextMutex);
+				g_approachText = "the ship HUD isn't up";
 				return;
 			}
 			if (g_cellOffset < 0 && !FindCellOffset(a_ship)) {

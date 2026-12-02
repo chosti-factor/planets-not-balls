@@ -35,6 +35,7 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <limits>
 #include <mutex>
 #include <numbers>
 #include <optional>

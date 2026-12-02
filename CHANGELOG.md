@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.11 - 2026-12-02 (test build)
+
+### Changed: the approach camera reads the ship HUD's own target list
+- What your ship approaches now comes from the game's ship HUD: its list of tracked targets with
+  their distances and angles from the crosshair. Your selected target wins; with nothing
+  selected, the nearest target within the angle of the crosshair (or around you, experimental).
+- Planets and moons now work: targets over 100 km away count as planets and moons, with their
+  own distances in km.
+- Stations are told from ships by their names for now (Staryard, Station, Outpost, The Den ...).
+- The old search through the space cell and the 3D scene (it found nothing in tests) is an
+  experimental switch, off ([Approach] bSearchObjects).
+- The log lists the HUD's targets once ("HUD targets: N tracked ...") and says what the camera
+  approaches ("Approach: your selected target 'Trident Staryard' ... m away").
+
 ## 0.2.10 - 2026-12-02 (test build)
 
 ### Fixed
