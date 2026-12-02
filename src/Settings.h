@@ -69,7 +69,7 @@ namespace PNB
 			float        aheadAngle{ 30.0f };          // "ahead": within this many degrees of where the camera looks
 			ApproachKind ships{ true, 1500.0f, 200.0f };
 			ApproachKind stations{ true, 3000.0f, 500.0f };
-			ApproachKind planets{ true, 2000.0f, 200.0f };  // km to the surface (not found in the game yet)
+			ApproachKind planets{ true, 25000.0f, 5000.0f };  // km, as the ship HUD measures them
 			float        minStructureRadius{ 40.0f };      // smaller objects (crates, debris) don't count
 			bool         searchObjects{ false };           // experimental: also look through the cell and the 3D scene
 		};

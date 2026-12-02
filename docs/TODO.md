@@ -57,9 +57,8 @@ value, number offset found at runtime) is read directly in 0.2.11.
    If instead "list not understood yet; its value: ..." - send the log, the raw value is in it.
 2. Fly at a ship and the staryard with nothing selected: "Approach: the nearest target ahead ...".
 3. Select one: "Approach: your selected target '...'".
-4. Near a planet or moon: "(planet or moon) ... km" in the on-screen line; with planets'
-   distances 2,000-200 km the camera shifts below 2,000 km (Akila was 8,582 km in orbit, so
-   it may not shift in orbit: tell me the distances you'd want).
+4. Near a planet or moon: "(planet or moon) ... km" in the on-screen line; planets' distances
+   25,000-5,000 km (the user's choice): Akila in orbit (8,582 km) should be about 85% close-up.
 5. Ship model size, x1.5: bigger now?
 
 ## Test 0.2.10: objects from the scene

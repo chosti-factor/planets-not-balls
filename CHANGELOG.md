@@ -7,7 +7,7 @@
   their distances and angles from the crosshair. Your selected target wins; with nothing
   selected, the nearest target within the angle of the crosshair (or around you, experimental).
 - Planets and moons now work: targets over 100 km away count as planets and moons, with their
-  own distances in km.
+  own distances: from 25,000 km to 5,000 km.
 - Stations are told from ships by their names for now (Staryard, Station, Outpost, The Den ...).
 - The old search through the space cell and the 3D scene (it found nothing in tests) is an
   experimental switch, off ([Approach] bSearchObjects).
