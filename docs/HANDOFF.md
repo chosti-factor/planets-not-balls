@@ -64,6 +64,9 @@ Last updated: 0.2.2 (2026-11-30).
 
 ## How it works
 
+How the game draws planets (layers, materials, cloud shell, atmosphere record) and what each test
+changed: [PLANET_RENDERING.md](PLANET_RENDERING.md). Keep it up to date as we learn more.
+
 - The user's diagnosis (2026-11-30): planets and stations are at the right scale; it's the
   player's ship that looks enormous. Confirmed by the docking cinematics (and More Visualized
   Docking, Nexus 4679, an ESP with camera meshes), which film from far away through a narrow lens
