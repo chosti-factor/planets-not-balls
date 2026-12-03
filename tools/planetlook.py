@@ -22,7 +22,7 @@ MODS = {
     'D': 'PlanetsNotBalls - Test D Colour Detail',
     'E': 'PlanetsNotBalls - Test E Gas Giant Flow',
 }
-CLOUD_SPEED = 4.0
+CLOUD_SPEED = 2.5   # round 1: x4 worked, a bit too fast
 OCEAN_NORMAL = '0.3'
 GAS_FLOWMAP = 'Data/Textures/Planets/HoudiniPlanets/AtmosphereMaps/Oceanic_02_Dense_FrameA_global_flow_normal.dds'
 COLOUR_TEX = 'Data/Textures/PlanetsNotBalls/PlanetDetail%s01_color.dds'
@@ -70,19 +70,26 @@ def faster_clouds(db, body):
     return j, 'FlowSpeed %g -> %s' % (old, c['Data']['FlowSpeed'])
 
 
-def rim(db, body):
+# round 1 (backlight 0.6, limb opacity 0.85): the rim showed, but far too bright and high above
+# the planet. Round 2 tries two softer looks: (backlight, limb opacity, start angle)
+RIM_LOOKS = {'soft': ('0', '0.35', '55'), 'glow': ('0.15', '0.6', '50')}
+
+
+def rim(db, body, look):
+    backlight, limb, start = RIM_LOOKS[look]
     j = atmosphere(db, body)
     top = j['Objects'][0]
     e = comp(top, 'BSMaterial::EffectSettingsComponent')['Data']
-    e['BackLightingEnable'] = 'true'
-    e['BacklightingScale'] = '0.6'
-    e['BacklightingSharpness'] = '0'
-    e['BacklightingTransparencyFactor'] = '0.5'
+    if float(backlight) > 0:
+        e['BackLightingEnable'] = 'true'
+        e['BacklightingScale'] = backlight
+        e['BacklightingSharpness'] = '0'
+        e['BacklightingTransparencyFactor'] = '0.5'
     f = comp(top, 'BSMaterial::LayeredEdgeFalloffComponent')['Data']
-    for k, vals in (('FalloffStartAngles', ['60', '0', '0']), ('FalloffStopAngles', ['89', '0', '0']),
-                    ('FalloffStartOpacities', ['1', '0', '0']), ('FalloffStopOpacities', ['0.85', '0', '0'])):
+    for k, vals in (('FalloffStartAngles', [start, '0', '0']), ('FalloffStopAngles', ['89', '0', '0']),
+                    ('FalloffStartOpacities', ['1', '0', '0']), ('FalloffStopOpacities', [limb, '0', '0'])):
         f[k] = {'Data': vals, 'ElementType': 'float', 'Type': '<collection>'}
-    return j, 'backlight 0.6, edge 60-89 deg, limb opacity 0.85'
+    return j, '%s: backlight %s, edge %s-89 deg, limb opacity %s' % (look, backlight or 'off', start, limb)
 
 
 def planet_with_detail(db, survey, clues, body):
@@ -93,7 +100,7 @@ def planet_with_detail(db, survey, clues, body):
     return j, what
 
 
-def water(db, survey, clues, body, flow):
+def water(db, survey, clues, body, flow, red=False):
     j, what = planet_with_detail(db, survey, clues, body)
     top = j['Objects'][0]
     layer = target(j, top, 'BSMaterial::LayerID', 3)
@@ -101,6 +108,13 @@ def water(db, survey, clues, body, flow):
     ts = target(j, mat, 'BSMaterial::TextureSetID')
     put(ts, {'Data': {'Value': OCEAN_NORMAL}, 'Index': 0, 'Type': 'BSMaterial::MaterialParamFloat'})
     what += '; ocean normal 0.02 -> ' + OCEAN_NORMAL
+    if red:
+        # diagnostic: show where the ocean layer is (its blender's mask), painted red
+        col = comp(mat, 'BSMaterial::Color')
+        col['Data']['Value']['Data'].update({'x': '1', 'y': '0', 'z': '0'})
+        blender = target(j, top, 'BSMaterial::BlenderID', 2)
+        put(blender, {'Data': {'Value': 'true'}, 'Index': 0, 'Type': 'BSMaterial::ParamBool'})
+        what += '; ocean layer painted red (blend colour on)'
     if flow:
         a = comp(atmosphere(db, body)['Objects'][0], 'BSMaterial::FlowSettingsComponent')['Data']
         uv = comp(layer, 'BSMaterial::UVStreamID')['Data']['ID']
@@ -234,12 +248,12 @@ def main():
         j, w = faster_clouds(db, b)
         write(out, 'A', 'HoudiniPlanet_%s_atmosphere' % b, j)
         report['A ' + b] = w
-    for b in ('Akila', 'Venus', 'Titan', 'Maheo'):
-        j, w = rim(db, b)
+    for b, look in (('Akila', 'soft'), ('Titan', 'soft'), ('Venus', 'glow'), ('Maheo', 'glow')):
+        j, w = rim(db, b, look)
         write(out, 'B', 'HoudiniPlanet_%s_atmosphere' % b, j)
         report['B ' + b] = w
-    for b, flow in (('Jemison', False), ('Codos', True)):
-        j, w = water(db, survey, clues, b, flow)
+    for b, flow, red in (('Jemison', False, True), ('Codos', True, False)):
+        j, w = water(db, survey, clues, b, flow, red)
         write(out, 'C', 'HoudiniPlanet_' + b, j)
         report['C ' + b] = w
     for b in ('Callisto', 'Washakie'):
@@ -247,17 +261,20 @@ def main():
         assert set(used) <= set(COLOUR_VARIANTS), used
         write(out, 'D', 'HoudiniPlanet_' + b, j)
         report['D ' + b] = w
-    j = db.material('HoudiniPlanet_Jupiter')
-    top = j['Objects'][0]
-    layer = target(j, top, 'BSMaterial::LayerID', 0)
-    uv = comp(layer, 'BSMaterial::UVStreamID')['Data']['ID']
-    put(top, {'Data': {'FlowExtent': '0.015', 'FlowSpeed': '0.02', 'FlowIsAnimated': 'true',
-                       'TargetUVStream': {'Data': {'ID': uv}, 'Type': 'BSMaterial::UVStreamID'},
-                       'UVStreamTargetLayer': 'Layer1', 'ApplyFlowOnANMR': 'true',
-                       'FlowMap': {'Data': {'FileName': GAS_FLOWMAP}, 'Type': 'BSMaterial::TextureFile', 'Version': 1}},
-              'Index': 0, 'Type': 'BSMaterial::FlowSettingsComponent', 'Version': 1})
-    write(out, 'E', 'HoudiniPlanet_Jupiter', j)
-    report['E Jupiter'] = 'layer 1 flow (Akila dense cloud flow map)'
+    # round 1: Jupiter's bands stayed still (seen from far, maybe its far version). Round 2: much
+    # faster, and Mars (one layer, no atmosphere) as a check of flow on a planet surface at all
+    for b, speed in (('Jupiter', '0.15'), ('Mars', '0.3')):
+        j = db.material('HoudiniPlanet_' + b)
+        top = j['Objects'][0]
+        layer = target(j, top, 'BSMaterial::LayerID', 0)
+        uv = comp(layer, 'BSMaterial::UVStreamID')['Data']['ID']
+        put(top, {'Data': {'FlowExtent': '0.05', 'FlowSpeed': speed, 'FlowIsAnimated': 'true',
+                           'TargetUVStream': {'Data': {'ID': uv}, 'Type': 'BSMaterial::UVStreamID'},
+                           'UVStreamTargetLayer': 'Layer1', 'ApplyFlowOnANMR': 'true',
+                           'FlowMap': {'Data': {'FileName': GAS_FLOWMAP}, 'Type': 'BSMaterial::TextureFile', 'Version': 1}},
+                  'Index': 0, 'Type': 'BSMaterial::FlowSettingsComponent', 'Version': 1})
+        write(out, 'E', 'HoudiniPlanet_' + b, j)
+        report['E ' + b] = 'layer 1 flow, speed %s extent 0.05 (Akila dense cloud flow map)' % speed
     json.dump(report, open(os.path.join(out, 'planetlook_report.json'), 'w'), indent=1)
     for k, v in report.items():
         print(k, '-', v)

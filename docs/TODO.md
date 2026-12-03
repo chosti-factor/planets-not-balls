@@ -420,3 +420,19 @@ its relief too). Only near views change: the star map and far views draw the sin
   0.3 -> 0.6, fAerosolDensityScale 0.12 -> 0.3 while flying. Log: the settings set when the ship
   view starts. If the haze around atmosphere planets doesn't change, the game reads them only at
   start: try them in StarfieldCustom.ini next.
+
+### Planet look round 2 (2026-12-02 evening)
+
+Round 1: A worked (a bit fast). B rim visible but far too bright and high above the planet. C unclear
+(water only seemed visible with clouds, maybe in the wrong places). D not seen yet. E Jupiter
+static (seen from far: the game keeps ships away from gas giants). Haze INI x2 while flying: no
+change (probably read at start only).
+- A: x2.5 instead of x4.
+- B: two softer looks. "soft" (Akila, Titan): no backlight, limb opacity 0.35, edge 55-89.
+  "glow" (Venus, Maheo): backlight 0.15, limb opacity 0.6, edge 50-89.
+- C: Jemison's ocean layer painted red (blend colour on) to see where the game puts it; Codos as before.
+- E: Jupiter flow much faster (0.15); Mars layer 1 flow 0.3 as a check that flow works on a planet
+  surface at all.
+- User INI: fMinimumCelestialOrbitRadiusMultiplier=1.02 while flying (GMST; the log shows the
+  game's value) to get close to gas giants. Chosti Tweaks.esm already sets the cruise one to 1.1
+  and the cruise stage distances; CruiseTweaks.esm sets it to 1.05 (load order decides).
