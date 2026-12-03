@@ -43,6 +43,19 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.3.0: the new settings layout
+
+1. Log at start: "Your _user.ini: [Approach] fZoom=6.06 moved to its 0.3.0 place(s)" (and the
+   others), then "approach: on; ships on within 9 deg, ... close-up zoom x6.06 planets x5.00; ...".
+2. F1: pages General, Flight, Cruise, Situations, Ship cinematics, Controls, Experimental, Debug;
+   your values in the new places; Cruise > Planets greyed while "Same as flight" is on.
+3. Cruise mode: only planets drive the close-up camera.
+4. A hail: "Hail: a conversation opened in a ship view - the game's own framing until it ends",
+   and "Hail: easing to zoom x1.00, planets x1.00".
+- tools/Extract-GameFiles.ps1 (+ .bat), copied to F:\Ad Astra\Tools: extracts only the files
+  matching -Filter from the game's BA2s (GNRL/DX10, v1-3, zlib/LZ4), textures with a DX10 DDS
+  header. Format checked on OldMars - Textures.ba2 (v2 DX10, zlib); the C# itself not compiled here.
+
 ## 0.3.0 (milestone): the approach camera works
 
 0.2.17 test: ships and stations good at 9 degrees (now on the F1 page too); planets counted only
