@@ -87,9 +87,10 @@ A planet in space is three things drawn together, plus settings:
 | FlowSettings: FlowSpeed / FlowExtent | 0.02 / 0.08, map `<...>_global_flow_normal.dds` | Moves the clouds | **Test A:** speed x3.5 (x4 too fast, x2.5 too slow) |
 | LayeredEdgeFalloff | start 45 deg, stop 70 deg, opacity 1 -> 0 | Fades the clouds toward the planet's edge | **Test B:** kept visible to the edge (soft: 55-89 deg, 35%; glow: 50-89 deg, 60%) |
 | EffectSettings: backlighting | scale 0.01, off | Light through the clouds when the sun is behind | Test B: 0.6 too bright; 0.15 on the glow look |
-| LOD (far) material | its own, start 0 / stop 90, opacity 0.75 -> 1 | Far away the clouds get denser at the edge | — |
+| LOD (far) material (LOD 2) | its own flow (same speed) and its own edge falloff | The version drawn from far away | Rounds 1-4 missed it, so from far the clouds kept the game's speed and edge. Since Test G, the speed and rim change in both |
 
 - The shell sits at a fixed height; the material can't lower it.
+- Every planet surface material also has a far version (LOD 2) with only one layer: from far away only the colour map shows, no relief or ocean settings.
 - Earth, and the Sol gas giants, have only an empty stub here (no clouds, no flow).
 
 ## A gas giant
@@ -120,6 +121,15 @@ From the Creation Kit wiki's "Atmosphere" page, and the game's own field list (S
   ...). Changing them while flying did nothing (read at start); doubled in StarfieldCustom.ini for a
   test (not yet seen). fAerosolDensityScale changes the stars, not the planets (user's own test).
 
+## Colour maps shared by several planets
+
+A few colour maps are used by more than one planet, and the planets have different relief:
+`alpha marae i_color.dds` (Alpha Marae I, Callisto, Pluto), `bannoc i_color.dds` (Bannoc I,
+Ganymede, Triton) and `enlil i_color.dds` (Enlil I, Io). A map with one planet's relief baked in
+looks wrong on the others. The F2 test's `alpha marae i` map has Callisto's relief, so judge it on
+Callisto. For the add-on: either give each planet its own copy (its material points to a new file)
+or bake no relief into the shared maps.
+
 ## Tools
 
 | Script | What it does |
@@ -144,4 +154,5 @@ From the Creation Kit wiki's "Atmosphere" page, and the game's own field list (S
 | E | Flow on gas giant / Mars surfaces | No effect |
 | F | Colour maps from the High-Resolution Planet Textures mod | Looked good; can't be published (closed permissions) |
 | F2/F3 | Colour maps from the game's own: 2x, relief, ocean depth | Strong chosen; Jemison, Akila, Washakie, Callisto to see in game |
+| G | Jemison, Akila, Washakie, Callisto with everything chosen so far in one mod (relief, clouds x3.5 near and far, soft rim near and far, ocean roughness 0.15 / 0.45) | To test, with F2 |
 | Haze / edge glow | INI and ATMO multipliers | To test |

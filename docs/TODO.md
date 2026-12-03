@@ -43,6 +43,16 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test G: the colour map planets with the full look
+
+`PlanetsNotBalls - Test G Full Look`, below Tests A-D, C and the Detail Test in MO2 (it replaces
+their files for these planets). Disable Test D and Test F; keep Test F2 on.
+- Jemison: relief, clouds x3.5, soft rim, ocean roughness 0.15, F2 colour map.
+- Akila: the same, ocean roughness 0.45 (compare the sun glint with Jemison's).
+- Washakie: relief, clouds x3.5, soft rim, F2 colour map.
+- Callisto: relief, F2 colour map (no clouds).
+- From far away the clouds now keep x3.5 and the rim (the far version was the game's before).
+
 ## Test 0.3.0: the new settings layout
 
 1. Log at start: "Your _user.ini: [Approach] fZoom=6.06 moved to its 0.3.0 place(s)" (and the

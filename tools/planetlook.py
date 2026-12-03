@@ -21,7 +21,13 @@ MODS = {
     'C': 'PlanetsNotBalls - Test C Water',
     'D': 'PlanetsNotBalls - Test D Colour Detail',
     'E': 'PlanetsNotBalls - Test E Gas Giant Flow',
+    'G': 'PlanetsNotBalls - Test G Full Look',
 }
+# G: the colour map test planets with everything chosen so far in one place (load it below A-D):
+# planet -> (rim look, ocean roughness or None for no ocean). Every planet gets the Surface Detail
+# relief, and clouds x CLOUD_SPEED when it has a cloud shell.
+FULL_LOOK = {'Jemison': ('soft', '0.15'), 'Akila': ('soft', '0.45'), 'Washakie': ('soft', None),
+             'Callisto': ('soft', None)}
 CLOUD_SPEED = 3.5   # round 1: x4 a bit fast; round 2: x2.5 too slow
 OCEAN_NORMAL = '0.3'
 GAS_FLOWMAP = 'Data/Textures/Planets/HoudiniPlanets/AtmosphereMaps/Oceanic_02_Dense_FrameA_global_flow_normal.dds'
@@ -62,12 +68,28 @@ def atmosphere(db, body):
     return db.material('HoudiniPlanet_%s_atmosphere' % body)
 
 
-def faster_clouds(db, body):
-    j = atmosphere(db, body)
-    c = comp(j['Objects'][0], 'BSMaterial::FlowSettingsComponent')
-    old = float(c['Data'].get('FlowSpeed', '0.02'))
-    c['Data']['FlowSpeed'] = '%g' % round(old * CLOUD_SPEED, 4)
-    return j, 'FlowSpeed %g -> %s' % (old, c['Data']['FlowSpeed'])
+def versions(j):
+    """The material and its far version (LOD 2), which has its own flow and edge settings: change
+    both, or the clouds go back to the game's look from far away."""
+    top = j['Objects'][0]
+    out = [top]
+    for c in top.get('Components', []):
+        if c['Type'] == 'BSMaterial::LODMaterialID' and c['Data'].get('ID') in objects(j):
+            out.append(objects(j)[c['Data']['ID']])
+    return out
+
+
+def faster_clouds(db, body, j=None):
+    j = j or atmosphere(db, body)
+    said = []
+    for o in versions(j):
+        c = comp(o, 'BSMaterial::FlowSettingsComponent')
+        if not c:
+            continue
+        old = float(c['Data'].get('FlowSpeed', '0.02'))
+        c['Data']['FlowSpeed'] = '%g' % round(old * CLOUD_SPEED, 4)
+        said.append('%g -> %s' % (old, c['Data']['FlowSpeed']))
+    return j, 'FlowSpeed ' + ', far '.join(said)
 
 
 # round 1 (backlight 0.6, limb opacity 0.85): the rim showed, but far too bright and high above
@@ -75,21 +97,24 @@ def faster_clouds(db, body):
 RIM_LOOKS = {'soft': ('0', '0.35', '55'), 'glow': ('0.15', '0.6', '50')}
 
 
-def rim(db, body, look):
+def rim(db, body, look, j=None):
     backlight, limb, start = RIM_LOOKS[look]
-    j = atmosphere(db, body)
-    top = j['Objects'][0]
-    e = comp(top, 'BSMaterial::EffectSettingsComponent')['Data']
-    if float(backlight) > 0:
-        e['BackLightingEnable'] = 'true'
-        e['BacklightingScale'] = backlight
-        e['BacklightingSharpness'] = '0'
-        e['BacklightingTransparencyFactor'] = '0.5'
-    f = comp(top, 'BSMaterial::LayeredEdgeFalloffComponent')['Data']
-    for k, vals in (('FalloffStartAngles', [start, '0', '0']), ('FalloffStopAngles', ['89', '0', '0']),
-                    ('FalloffStartOpacities', ['1', '0', '0']), ('FalloffStopOpacities', [limb, '0', '0'])):
-        f[k] = {'Data': vals, 'ElementType': 'float', 'Type': '<collection>'}
-    return j, '%s: backlight %s, edge %s-89 deg, limb opacity %s' % (look, backlight or 'off', start, limb)
+    j = j or atmosphere(db, body)
+    for o in versions(j):
+        e = comp(o, 'BSMaterial::EffectSettingsComponent')
+        if e and float(backlight) > 0:
+            e = e['Data']
+            e['BackLightingEnable'] = 'true'
+            e['BacklightingScale'] = backlight
+            e['BacklightingSharpness'] = '0'
+            e['BacklightingTransparencyFactor'] = '0.5'
+        f = comp(o, 'BSMaterial::LayeredEdgeFalloffComponent')
+        if not f:
+            continue
+        for k, vals in (('FalloffStartAngles', [start, '0', '0']), ('FalloffStopAngles', ['89', '0', '0']),
+                        ('FalloffStartOpacities', ['1', '0', '0']), ('FalloffStopOpacities', [limb, '0', '0'])):
+            f['Data'][k] = {'Data': vals, 'ElementType': 'float', 'Type': '<collection>'}
+    return j, '%s: backlight %s, edge %s-89 deg, limb opacity %s (near and far)' % (look, backlight or 'off', start, limb)
 
 
 def planet_with_detail(db, survey, clues, body):
@@ -287,8 +312,37 @@ def main():
         print(k, '-', v)
 
 
+def full_look(db, survey, clues, out):
+    report = {}
+    for b, (look, rough) in FULL_LOOK.items():
+        if rough is not None:
+            j, w = water(db, survey, clues, b, False, False, rough)
+        else:
+            j, w = planet_with_detail(db, survey, clues, b)
+        write(out, 'G', 'HoudiniPlanet_' + b, j)
+        report['G ' + b] = w
+        try:
+            a = atmosphere(db, b)
+        except KeyError:
+            report['G %s clouds' % b] = 'no cloud shell'
+            continue
+        a, w1 = faster_clouds(db, b, a)
+        a, w2 = rim(db, b, look, a)
+        write(out, 'G', 'HoudiniPlanet_%s_atmosphere' % b, a)
+        report['G %s clouds' % b] = w1 + '; rim ' + w2
+    return report
+
+
 if __name__ == '__main__':
-    if sys.argv[1] == '--colour':
+    if sys.argv[1] == '--full':
+        # python3 planetlook.py --full <materialsbeta.cdb> <survey.json> <out dir>
+        db = matjson.Db(sys.argv[2])
+        survey = json.load(open(sys.argv[3]))
+        rows = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[3])), 'layerclues.json')))
+        clues = {(b, l): (tuple(c) if c else None, f) for b, l, _, c, f in rows}
+        for k, v in full_look(db, survey, clues, sys.argv[4]).items():
+            print(k, '-', v)
+    elif sys.argv[1] == '--colour':
         a = albedo(sys.argv[2])
         write_colour_dds(sys.argv[3], a)
         from PIL import Image
