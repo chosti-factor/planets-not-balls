@@ -465,3 +465,9 @@ change (probably read at start only).
   user's 0.12 (their note: it affects stars).
 - Load order: Chosti Tweaks.esm loads after CruiseTweaks.esm and sets all three of its settings, so
   CruiseTweaks changes nothing; Chosti Tweaks mostly repeats Free Lanes (SFBGS00D.esm) values.
+- Test F colour maps (tools/colourmap.py): the planet's own colour map with local contrast at two
+  scales and a fine brightness grain, from the High-Resolution Planet Textures mod's maps (4096x8192
+  BC1: two square halves, one per hemisphere around its pole). Akila and Callisto (its map is
+  "alpha marae i_color.dds"). Mod "PlanetsNotBalls - Test F Colour Maps" below that mod.
+  Test D (colour on layers 2-4) did nothing: those layers' blenders don't blend colour (ParamBool 0
+  off; the red-ocean test switched it on), and switching it on would replace the colour map there.
