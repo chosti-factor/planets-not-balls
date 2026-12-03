@@ -100,7 +100,7 @@ def planet_with_detail(db, survey, clues, body):
     return j, what
 
 
-def water(db, survey, clues, body, flow, red=False):
+def water(db, survey, clues, body, flow, red=False, rough=None):
     j, what = planet_with_detail(db, survey, clues, body)
     top = j['Objects'][0]
     layer = target(j, top, 'BSMaterial::LayerID', 3)
@@ -108,6 +108,12 @@ def water(db, survey, clues, body, flow, red=False):
     ts = target(j, mat, 'BSMaterial::TextureSetID')
     put(ts, {'Data': {'Value': OCEAN_NORMAL}, 'Index': 0, 'Type': 'BSMaterial::MaterialParamFloat'})
     what += '; ocean normal 0.02 -> ' + OCEAN_NORMAL
+    if rough is not None:
+        # round 4: the ocean's roughness (texture slot 3's flat value, 0.3 in the game): lower is a
+        # tighter, brighter sun glint; higher a broader, softer sheen
+        r = comp(ts, 'BSMaterial::TextureReplacement', 3)
+        r['Data']['Color']['Data']['Value']['Data'].update({'x': rough, 'y': rough, 'z': rough})
+        what += '; ocean roughness 0.3 -> ' + rough
     if red:
         # diagnostic: show where the ocean layer is (its blender's mask), painted red
         col = comp(mat, 'BSMaterial::Color')
@@ -253,8 +259,8 @@ def main():
         write(out, 'B', 'HoudiniPlanet_%s_atmosphere' % b, j)
         report['B ' + b] = w
     # round 2's red ocean sat right where the oceans are
-    for b, flow, red in (('Jemison', False, False), ('Codos', True, False)):
-        j, w = water(db, survey, clues, b, flow, red)
+    for b, flow, red, rough in (('Jemison', False, False, '0.15'), ('Akila', False, False, '0.45'), ('Codos', True, False, None)):
+        j, w = water(db, survey, clues, b, flow, red, rough)
         write(out, 'C', 'HoudiniPlanet_' + b, j)
         report['C ' + b] = w
     for b in ('Callisto', 'Washakie'):
