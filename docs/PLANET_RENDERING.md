@@ -7,6 +7,30 @@ does with it. Written from the game's own files (`Starfield - Materials.ba2`, th
 Related: [DETAIL_LAYERS.md](DETAIL_LAYERS.md) (the surface detail mod), [TODO.md](TODO.md) (tests
 and results), `tools/` (the scripts named below).
 
+## What Planets, not Balls does with planets
+
+The mod has two parts: the SFSE plugin (cameras, and settings the game reads at load) and optional
+asset add-ons (materials and textures, as separate downloads so players pick what they want).
+Everything published is made from the game's own files; nothing from other mods.
+
+| Part | What it does | Status |
+|---|---|---|
+| **Plugin: camera** | Planets look bigger next to your ship (zoom and "planets vs your ship"), per situation (flight, cruise, combat, hails, cinematics, grav jumps), with the close-up camera on approach to ships, stations and planets | In 0.3.0 |
+| **Plugin: atmosphere glow** (experimental) | Multiplies the ATMO forms' edge glow, softness and scattering at game load | In 0.2.17+, not yet seen in game |
+| **Plugin: game settings while flying** | `[GameIniWhileFlying]` changes any game setting only while you fly (e.g. the minimum distance to planets) | In 0.2.x |
+| **Add-on: Surface Detail** | Tiling relief on layers 2-4 of every rocky planet, chosen by planet type and biome | Tested; the most noticeable improvement |
+| **Add-on: colour maps** | Each planet's own colour map, 2x, with its relief and tone baked in and oceans with depth and shallow shelves (`tools/colourmap3.py`, "strong") | Jemison, Akila, Washakie, Callisto built; then every planet with a colour map (about 490) |
+| **Add-on: clouds** | Cloud shells' flow x3.5 | Value chosen (x3.5); to build for every planet with clouds |
+| **Add-on: ocean glint** | The ocean layer's roughness | Testing 0.15 vs 0.45 |
+| **Add-on: cloud rim** | Clouds visible to the planet's edge | Needs more tuning (soft look on Akila closest) |
+| **Idea: gas giant bands** | A slowly flowing copy of the bands in the gas giants' cloud-shell stub | Not started |
+| **Idea: haze** | Scattering through the ATMO record or the `[SpaceScattering]` INI values | Testing |
+| Dropped | Colour on layers 2-4 (Test D), flow on planet surfaces (Test E, Codos's ocean) | The game ignores them (see below) |
+
+Open questions for the add-ons: one download or several; which planets (all rocky planets, or
+only the ones with their own colour maps); one strength or a choice of strengths; compatibility
+with other planet texture mods (load order: ours below theirs only if players want ours).
+
 ## The pieces at a glance
 
 A planet in space is three things drawn together, plus settings:
