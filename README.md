@@ -44,11 +44,13 @@ its usual size and everything else is that many times bigger.
   nearest ship, station, planet or moon near the crosshair (9 degrees for ships and stations,
   30 for planets). It reads the ship HUD's own targets and the distances it shows. Each kind has
   its own approach and closeness distances (ships 1500 to 200 m, stations 3000 to 500 m, planets
-  25,000 to 5,000 km), all on the F1 page.
+  25,000 to 5,000 km) and its own close-up zoom and planets, all on the F1 page. In cruise mode
+  only planets and moons count.
 - **Test options:** draw your ship's model smaller (`[Ship] fModelScale`), and change any of
   the game's INI settings only while flying (`[GameIniWhileFlying]`).
-- **F1 settings page** (with SFSE Menu Framework): General (the mod's master switch), Testing
-  (every option) and Experimental (other ways of doing things, to try). Changes apply at once.
+- **F1 settings pages** (with SFSE Menu Framework): General, Flight, Cruise, Situations (combat
+  and hails), Ship cinematics (with grav jumps and far travel), Controls, Experimental and Debug.
+  Changes apply at once.
 
 Only the picture moves back, along the line the camera looks down, so the aim point stays at
 the centre of the screen. The effect eases in over 0.75 s

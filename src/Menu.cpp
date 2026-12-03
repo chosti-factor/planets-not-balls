@@ -33,6 +33,7 @@ namespace PNB::Menu
 			const char* help{ nullptr };
 			const char* needsSection{ nullptr };  // only does something while this switch is on
 			const char* needsKey{ nullptr };
+			bool        needsOff{ false };  // 0.3.0: does something while that switch is off ("Same as flight")
 		};
 
 		const Entry kEntries[]{
@@ -40,103 +41,131 @@ namespace PNB::Menu
 			{ "General", "The mod", "General", "bEnabled", "Planets, not Balls", Kind::kBool, 0, 1, nullptr,
 				"Off: the whole mod stands down and every ship camera is the game's own." },
 
-			// ---- Testing: every option ----
-			{ "Testing", "Third-person flight", "Flight", "bEnabled", "Flight camera", Kind::kBool, 0, 1, nullptr,
+			// ---- Flight ----
+			{ "Flight", "Camera (nothing near)", "Flight", "bEnabled", "Flight camera", Kind::kBool, 0, 1, nullptr,
 				"Third-person flight with the zoom and the planets' scale below." },
-			{ "Testing", "Third-person flight", "Flight", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
-				"Narrows the lens: your ship and everything around it get bigger together, as if the camera moved closer. You see less around the ship. Through the game's own third-person ship lens (Settings > Display), put back when you leave the pilot's seat.",
-				"Flight", "bEnabled" },
-			{ "Testing", "Third-person flight", "Flight", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
-				"How many times bigger planets, moons, stations far away and the star look next to your ship than in the game's view. The camera moves this many times further back from your ship, so your ship gets smaller while everything far away stays the size the zoom makes it.",
-				"Flight", "bEnabled" },
-
-			{ "Testing", "Sensitivity", "Sensitivity", "fFollowZoom", "Sensitivity follows zoom", Kind::kFloat, 0.0f, 100.0f, "%.0f%%",
-				"At zoom x4 the picture shows a quarter of the view, so the same stick or mouse movement sweeps across the screen four times as fast. 100%: steering and free look are slowed by the zoom, so the screen moves at your usual speed. 0%: the game's sensitivity. In between: partly. Your settings are put back when you leave the pilot's seat. The game's settings it changes are listed in the INI ([Sensitivity] sSettings)." },
-
-			{ "Testing", "Sensitivity", "Turning", "fFollowZoom", "Turning follows zoom (not in combat)", Kind::kFloat, 0.0f, 100.0f, "%.0f%%",
-				"The zoom makes your ship's turns sweep across the screen faster, as many times as it zooms. Outside combat, 100%: your ship turns slower by the zoom, so turns look like the game's on screen. 0%: the game's turn rate. Combat turning (and its perks) is never touched. Put back when you leave the pilot's seat. The game's settings it changes are in the INI ([Turning] sSettings)." },
-
-			{ "Testing", "In combat", "Combat", "bEnabled", "Own camera in combat", Kind::kBool, 0, 1, nullptr,
-				"In combat, flight (and far travel) ease over to the zoom and planets below, and back when the fight is over. They're the game's own framing by default, so combat plays as the game has it. Off: the flight camera stays as it is in combat." },
-			{ "Testing", "In combat", "Combat", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
-				"The zoom in combat (x1.00: the game's lens).", "Combat", "bEnabled" },
-			{ "Testing", "In combat", "Combat", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
-				"Planets vs your ship in combat (x1.0: the game's camera distance).", "Combat", "bEnabled" },
-
-			{ "Testing", "Cruise mode", "Cruise", "bEnabled", "Own camera in cruise mode", Kind::kBool, 0, 1, nullptr,
-				"While the game's cruise mode is on, flight eases over to the zoom and planets below, and back when it ends. Combat still uses the combat camera. Off: cruise mode uses the flight camera." },
-			{ "Testing", "Cruise mode", "Cruise", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
-				"The zoom in cruise mode.", "Cruise", "bEnabled" },
-			{ "Testing", "Cruise mode", "Cruise", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
-				"Planets vs your ship in cruise mode.", "Cruise", "bEnabled" },
-			{ "Testing", "Cruise mode", "Cruise", "fEaseSeconds", "Cruise mode: ease in and out", Kind::kFloat, 0.0f, 6.0f, "%.1f s",
-				"How long the camera takes to change into and out of cruise mode's numbers (the other views use the General ease)." },
-
-			{ "Testing", "Grav jumps and far travel", "FarTravel", "bEnabled", "Far travel camera", Kind::kBool, 0, 1, nullptr,
-				"The grav jump and far travel camera. With Seamless Grav Jumps, grav jumps stay in the flight camera and use its settings instead." },
-			{ "Testing", "Grav jumps and far travel", "FarTravel", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
-				"Narrows the lens: your ship and everything around it get bigger together.", "FarTravel", "bEnabled" },
-			{ "Testing", "Grav jumps and far travel", "FarTravel", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
-				"How many times bigger planets and the star look next to your ship than in the game's view.", "FarTravel", "bEnabled" },
-
-			{ "Testing", "Ship cinematics (docking, landing, takeoff)", "ShipCinematics", "bEnabled", "Change the cinematics", Kind::kBool, 0, 1, nullptr,
-				"The game's ship cinematics. Docking camera mods such as More Visualized Docking use their own camera, which this doesn't reach. Left alone by default; the log records each cinematic's lens and distance either way." },
-			{ "Testing", "Ship cinematics (docking, landing, takeoff)", "ShipCinematics", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
-				"How many times bigger planets and stations look next to your ship than in the cinematic's own shot (the camera moves further back; no zoom in cinematics yet).",
-				"ShipCinematics", "bEnabled" },
-
-			{ "Testing", "Approach", "Approach", "bEnabled", "Close-up camera on approach", Kind::kBool, 0, 1, nullptr,
-				"Flight (and cruise mode) blend from their own zoom and planets to the close-up numbers below as your ship nears what it faces: none of it at the approach distance or further, all of it at the closeness distance or nearer. Combat still uses its own camera." },
-			{ "Testing", "Approach", "Approach", "fZoom", "Close-up zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
-				"The zoom when you're right up to something (x1.00: the game's).", "Approach", "bEnabled" },
-			{ "Testing", "Approach", "Approach", "fPlanetScale", "Close-up planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
-				"Planets vs your ship when you're right up to something (x1.0: the game's).", "Approach", "bEnabled" },
-			{ "Testing", "Approach", "Approach", "fRate", "Blend speed", Kind::kFloat, 0.05f, 3.0f, "%.2f per s",
+			{ "Flight", "Camera (nothing near)", "Flight", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"Narrows the lens: your ship and everything around it get bigger together, as if the camera moved closer. You see less around the ship. Through the game's own third-person ship lens (Settings > Display), put back when you leave the pilot's seat.", "Flight", "bEnabled" },
+			{ "Flight", "Camera (nothing near)", "Flight", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"How many times bigger planets, moons, distant stations and the star look next to your ship than in the game's own view: the camera goes that many times further back, so your ship gets smaller next to everything else.", "Flight", "bEnabled" },
+			{ "Flight", "Ships", "FlightShips", "bEnabled", "On", Kind::kBool, 0, 1, nullptr,
+				"Other ships drive the close-up camera as you near them." },
+			{ "Flight", "Ships", "FlightShips", "fAheadAngle", "Ahead within", Kind::kFloat, 2.0f, 90.0f, "%.0f degrees",
+				"A ship counts when it's within this many degrees of the crosshair. Your selected target or cruise course counts wherever it is.", "FlightShips", "bEnabled" },
+			{ "Flight", "Ships", "FlightShips", "fApproach", "Approach from", Kind::kFloat, 50.0f, 10000.0f, "%.0f m",
+				"The blend to the close-up camera starts this far from a ship.", "FlightShips", "bEnabled" },
+			{ "Flight", "Ships", "FlightShips", "fClose", "Full close-up at", Kind::kFloat, 0.0f, 5000.0f, "%.0f m",
+				"All close-up at this distance from a ship or nearer.", "FlightShips", "bEnabled" },
+			{ "Flight", "Ships", "FlightShips", "fZoom", "Close-up zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"The zoom when you're right up to a ship (x1.00: the game's).", "FlightShips", "bEnabled" },
+			{ "Flight", "Ships", "FlightShips", "fPlanetScale", "Close-up planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship when you're right up to a ship (x1.0: the game's).", "FlightShips", "bEnabled" },
+			{ "Flight", "Stations and space POIs", "FlightStations", "bEnabled", "On", Kind::kBool, 0, 1, nullptr,
+				"Stations, staryards, satellites and other space POIs (measured from their outside) drive the close-up camera as you near them." },
+			{ "Flight", "Stations and space POIs", "FlightStations", "fAheadAngle", "Ahead within", Kind::kFloat, 2.0f, 90.0f, "%.0f degrees",
+				"A station or POI counts when it's within this many degrees of the crosshair. Your selected target or cruise course counts wherever it is.", "FlightStations", "bEnabled" },
+			{ "Flight", "Stations and space POIs", "FlightStations", "fApproach", "Approach from", Kind::kFloat, 50.0f, 20000.0f, "%.0f m",
+				"The blend to the close-up camera starts this far from a station or POI.", "FlightStations", "bEnabled" },
+			{ "Flight", "Stations and space POIs", "FlightStations", "fClose", "Full close-up at", Kind::kFloat, 0.0f, 10000.0f, "%.0f m",
+				"All close-up at this distance from a station or POI or nearer.", "FlightStations", "bEnabled" },
+			{ "Flight", "Stations and space POIs", "FlightStations", "fZoom", "Close-up zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"The zoom when you're right up to a station or POI (x1.00: the game's).", "FlightStations", "bEnabled" },
+			{ "Flight", "Stations and space POIs", "FlightStations", "fPlanetScale", "Close-up planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship when you're right up to a station or POI (x1.0: the game's).", "FlightStations", "bEnabled" },
+			{ "Flight", "Planets and moons", "FlightPlanets", "bEnabled", "On", Kind::kBool, 0, 1, nullptr,
+				"Planets and moons (the distance the ship HUD shows under their marker) drive the close-up camera as you near them." },
+			{ "Flight", "Planets and moons", "FlightPlanets", "fAheadAngle", "Ahead within", Kind::kFloat, 2.0f, 90.0f, "%.0f degrees",
+				"A planet or moon counts when it's within this many degrees of the crosshair. Your selected target or cruise course counts wherever it is.", "FlightPlanets", "bEnabled" },
+			{ "Flight", "Planets and moons", "FlightPlanets", "fApproach", "Approach from", Kind::kFloat, 10.0f, 100000.0f, "%.0f km",
+				"The blend to the close-up camera starts this far from a planet or moon.", "FlightPlanets", "bEnabled" },
+			{ "Flight", "Planets and moons", "FlightPlanets", "fClose", "Full close-up at", Kind::kFloat, 0.0f, 50000.0f, "%.0f km",
+				"All close-up at this distance from a planet or moon or nearer.", "FlightPlanets", "bEnabled" },
+			{ "Flight", "Planets and moons", "FlightPlanets", "fZoom", "Close-up zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"The zoom when you're right up to a planet or moon (x1.00: the game's).", "FlightPlanets", "bEnabled" },
+			{ "Flight", "Planets and moons", "FlightPlanets", "fPlanetScale", "Close-up planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship when you're right up to a planet or moon (x1.0: the game's).", "FlightPlanets", "bEnabled" },
+			{ "Flight", "Approach blending", "Approach", "bEnabled", "Close-up camera on approach", Kind::kBool, 0, 1, nullptr,
+				"Off: flight keeps its own camera whatever you near." },
+			{ "Flight", "Approach blending", "Approach", "fRate", "Blend speed", Kind::kFloat, 0.05f, 3.0f, "%.2f per s",
 				"How fast the camera may move between your numbers and the close-up ones (1.00: all the way in a second). Lower is smoother when targets come and go.", "Approach", "bEnabled" },
-			{ "Testing", "Approach", "Approach", "fAheadAngle", "Ships and stations: ahead within", Kind::kFloat, 2.0f, 90.0f, "%.0f degrees",
-				"A ship or station counts as ahead when it's within this many degrees of the crosshair (9: the default).", "Approach", "bEnabled" },
-			{ "Testing", "Approach", "Approach", "fPlanetsAheadAngle", "Planets and moons: ahead within", Kind::kFloat, 2.0f, 90.0f, "%.0f degrees",
-				"A planet or moon counts as ahead when its HUD marker (its centre) is within this many degrees of the crosshair (30: the default).", "Approach", "bEnabled" },
-			{ "Testing", "Approach", "Approach", "bAnyDirection", "Nearest object in any direction (experimental)", Kind::kBool, 0, 1, nullptr,
-				"With nothing selected. Off: the nearest ship HUD target within the angle of the crosshair. On: the nearest target around you, ahead or not.", "Approach", "bEnabled" },
-			{ "Testing", "Approach", "Approach", "bShips", "Ships", Kind::kBool, 0, 1, nullptr, "Other ships count.", "Approach", "bEnabled" },
-			{ "Testing", "Approach", "Approach", "fShipsApproach", "Ships: approach distance", Kind::kFloat, 50.0f, 10000.0f, "%.0f m",
-				"The blend starts this far from a ship.", "Approach", "bShips" },
-			{ "Testing", "Approach", "Approach", "fShipsClose", "Ships: closeness distance", Kind::kFloat, 0.0f, 5000.0f, "%.0f m",
-				"All close-up at this distance from a ship or nearer.", "Approach", "bShips" },
-			{ "Testing", "Approach", "Approach", "bStations", "Stations and structures", Kind::kBool, 0, 1, nullptr, "Stations, staryards, satellites and other structures count.", "Approach", "bEnabled" },
-			{ "Testing", "Approach", "Approach", "fStationsApproach", "Stations: approach distance", Kind::kFloat, 50.0f, 20000.0f, "%.0f m",
-				"The blend starts this far from a station or structure (from its outside).", "Approach", "bStations" },
-			{ "Testing", "Approach", "Approach", "fStationsClose", "Stations: closeness distance", Kind::kFloat, 0.0f, 10000.0f, "%.0f m",
-				"All close-up at this distance from a station or structure or nearer.", "Approach", "bStations" },
-			{ "Testing", "Approach", "Approach", "bPlanets", "Planets and moons", Kind::kBool, 0, 1, nullptr,
-				"Planets and moons count (the ship HUD's targets over 100 km away).", "Approach", "bEnabled" },
-			{ "Testing", "Approach", "Approach", "fPlanetsApproach", "Planets: approach distance", Kind::kFloat, 10.0f, 100000.0f, "%.0f km",
-				"The blend starts this far from a planet's or moon's surface.", "Approach", "bPlanets" },
-			{ "Testing", "Approach", "Approach", "fPlanetsClose", "Planets: closeness distance", Kind::kFloat, 0.0f, 50000.0f, "%.0f km",
-				"All close-up this near a planet's or moon's surface.", "Approach", "bPlanets" },
-
-			{ "Testing", "Ship model", "Ship", "fModelScale", "Ship model size", Kind::kFloat, 0.1f, 2.0f, "x%.2f",
-				"Switched off for now: 0.2.12 crashed scaling the ship's parts. The setting does nothing until a safer way is found." },
-
-			{ "Testing", "Transitions", "General", "fEaseSeconds", "Ease in (seconds)", Kind::kFloat, 0.0f, 3.0f, "%.2f",
+			{ "Flight", "Approach blending", "General", "fEaseSeconds", "Ease in when a view starts", Kind::kFloat, 0.0f, 3.0f, "%.2f s",
 				"How long the camera takes to ease to new numbers: when a ship view starts, and between the flight and combat cameras (0: at once)." },
 
-			// ---- Experimental: other ways of doing things, to try ----
-			{ "Experimental", "How the zoom is done", "Experimental", "bZoomThroughSetFov", "Zoom through the game's set-FOV", Kind::kBool, 0, 1, nullptr,
-				"Off: the zoom narrows the game's third-person ship lens setting while you fly (the usual way). On: the zoom is put on the lens the game hands its camera each frame instead, at the same three places Cinematic Conversation Camera SF uses for conversations. Try it if the zoom does nothing. Whether those places run during flight isn't known yet: every 5 seconds while you fly, the log says how many times each one ran (\"Experimental zoom x4.00, the last 5 s: ...\")." },
+			// ---- Cruise ----
+			{ "Cruise", "Camera (nothing near)", "Cruise", "bEnabled", "Own camera in cruise mode", Kind::kBool, 0, 1, nullptr,
+				"While the game's cruise mode is on, flight eases over to the numbers below, and back when it ends. Off: cruise uses the flight camera." },
+			{ "Cruise", "Camera (nothing near)", "Cruise", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"The zoom in cruise mode.", "Cruise", "bEnabled" },
+			{ "Cruise", "Camera (nothing near)", "Cruise", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship in cruise mode.", "Cruise", "bEnabled" },
+			{ "Cruise", "Camera (nothing near)", "Cruise", "fEaseSeconds", "Ease in and out of cruise", Kind::kFloat, 0.0f, 6.0f, "%.1f s",
+				"How long the camera takes to ease into and out of cruise mode's numbers." },
+			{ "Cruise", "Planets and moons", "CruisePlanets", "bSameAsFlight", "Same as flight", Kind::kBool, 0, 1, nullptr,
+				"On: in cruise mode, planets and moons use the Flight page's settings. Off: their own, below. Ships and stations don't drive the camera in cruise mode." },
+			{ "Cruise", "Planets and moons", "CruisePlanets", "bEnabled", "On", Kind::kBool, 0, 1, nullptr,
+				"Planets and moons (the distance the ship HUD shows under their marker) drive the close-up camera as you near them.", "CruisePlanets", "bSameAsFlight", true },
+			{ "Cruise", "Planets and moons", "CruisePlanets", "fAheadAngle", "Ahead within", Kind::kFloat, 2.0f, 90.0f, "%.0f degrees",
+				"A planet or moon counts when it's within this many degrees of the crosshair. Your selected target or cruise course counts wherever it is.", "CruisePlanets", "bSameAsFlight", true },
+			{ "Cruise", "Planets and moons", "CruisePlanets", "fApproach", "Approach from", Kind::kFloat, 10.0f, 100000.0f, "%.0f km",
+				"The blend to the close-up camera starts this far from a planet or moon.", "CruisePlanets", "bSameAsFlight", true },
+			{ "Cruise", "Planets and moons", "CruisePlanets", "fClose", "Full close-up at", Kind::kFloat, 0.0f, 50000.0f, "%.0f km",
+				"All close-up at this distance from a planet or moon or nearer.", "CruisePlanets", "bSameAsFlight", true },
+			{ "Cruise", "Planets and moons", "CruisePlanets", "fZoom", "Close-up zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"The zoom when you're right up to a planet or moon (x1.00: the game's).", "CruisePlanets", "bSameAsFlight", true },
+			{ "Cruise", "Planets and moons", "CruisePlanets", "fPlanetScale", "Close-up planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship when you're right up to a planet or moon (x1.0: the game's).", "CruisePlanets", "bSameAsFlight", true },
 
+			// ---- Situations: moments where something else takes over ----
+			{ "Situations", "Combat", "Combat", "bEnabled", "Own camera in combat", Kind::kBool, 0, 1, nullptr,
+				"In combat, flight and far travel ease over to the numbers below (the game's own framing by default), and back after. Off: the flight numbers stay in combat." },
+			{ "Situations", "Combat", "Combat", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"The zoom in combat.", "Combat", "bEnabled" },
+			{ "Situations", "Combat", "Combat", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship in combat.", "Combat", "bEnabled" },
+			{ "Situations", "Hails", "Hails", "bLeaveToGame", "Leave hails to the game", Kind::kBool, 0, 1, nullptr,
+				"On: while a hail's conversation is open, the camera eases to the game's own framing, and back after. Off: your flight camera stays. The log says when a hail opens and closes." },
+
+			// ---- Ship cinematics ----
+			{ "Ship cinematics", "Docking, landing, takeoff", "ShipCinematics", "bEnabled", "Change the cinematics", Kind::kBool, 0, 1, nullptr,
+				"The game's ship cinematics. Docking camera mods such as More Visualized Docking use their own camera, which this doesn't reach. Off by default." },
+			{ "Ship cinematics", "Docking, landing, takeoff", "ShipCinematics", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship in the cinematics.", "ShipCinematics", "bEnabled" },
+			{ "Ship cinematics", "Grav jumps and far travel", "FarTravel", "bSameAsFlight", "Same as flight", Kind::kBool, 0, 1, nullptr,
+				"On: grav jumps and far travel use the Flight page's camera. Off: their own numbers below. With Seamless Grav Jumps, grav jumps stay in the flight camera anyway." },
+			{ "Ship cinematics", "Grav jumps and far travel", "FarTravel", "fZoom", "Zoom", Kind::kFloat, 1.0f, 8.0f, "x%.2f",
+				"The zoom in grav jumps and far travel.", "FarTravel", "bSameAsFlight", true },
+			{ "Ship cinematics", "Grav jumps and far travel", "FarTravel", "fPlanetScale", "Planets vs your ship", Kind::kFloat, 1.0f, 10.0f, "x%.1f",
+				"Planets vs your ship in grav jumps and far travel.", "FarTravel", "bSameAsFlight", true },
+
+			// ---- Controls ----
+			{ "Controls", "While zoomed", "Sensitivity", "fFollowZoom", "Sensitivity follows zoom", Kind::kFloat, 0.0f, 100.0f, "%.0f%%",
+				"Steering and free look are slowed by the zoom, so the screen moves at your usual speed (100%). 0%: the game's sensitivity." },
+			{ "Controls", "While zoomed", "Turning", "fFollowZoom", "Turning follows zoom (not in combat)", Kind::kFloat, 0.0f, 100.0f, "%.0f%%",
+				"Outside combat, the ship's turn rate is slowed by the zoom the same way, so turns sweep across the screen at the game's usual speed." },
+
+			// ---- Experimental ----
+			{ "Experimental", "How the zoom is done", "Experimental", "bZoomThroughSetFov", "Zoom through the game's set-FOV", Kind::kBool, 0, 1, nullptr,
+				"Off: the zoom narrows the game's third-person ship lens setting while you fly (the usual way). On: the zoom is put on the lens the game hands its camera each frame instead." },
 			{ "Experimental", "How the zoom is done", "Experimental", "fSetFovExtra", "Set-FOV extra zoom", Kind::kFloat, 0.25f, 8.0f, "x%.2f",
 				"With the set-FOV way on: an extra zoom on top of the usual one, to play with (x1.00: none; below x1 widens).", "Experimental", "bZoomThroughSetFov" },
+			{ "Experimental", "Approach", "Approach", "bAnyDirection", "Nearest target in any direction", Kind::kBool, 0, 1, nullptr,
+				"With nothing selected. Off: the nearest ship HUD target within each kind's angle of the crosshair. On: the nearest target around you, ahead or not." },
+			{ "Experimental", "Atmospheres (set when the game loads)", "Experimental", "fAtmosphereEdgeGlow", "Glow around planets' edges", Kind::kFloat, 0.0f, 10.0f, "x%.2f",
+				"Multiplies the Atmosphere forms' Edge Effect Coefficient (the glow's strength). Takes effect the next time the game starts." },
+			{ "Experimental", "Atmospheres (set when the game loads)", "Experimental", "fAtmosphereEdgeSoftness", "How softly it fades", Kind::kFloat, 0.1f, 10.0f, "x%.2f",
+				"Multiplies the Edge Effect Exponent (higher: softer). Takes effect the next time the game starts." },
+			{ "Experimental", "Atmospheres (set when the game loads)", "Experimental", "fAtmosphereScattering", "Scattering strength", Kind::kFloat, 0.0f, 10.0f, "x%.2f",
+				"Multiplies the Atmosphere forms' Scattering Scale. Takes effect the next time the game starts." },
 
-			{ "Testing", "Log", "Debug", "bShowMessages", "On-screen messages", Kind::kBool, 0, 1, nullptr,
+			// ---- Debug ----
+			{ "Debug", "Log", "Debug", "bShowMessages", "On-screen messages", Kind::kBool, 0, 1, nullptr,
 				"While you fly (third-person flight only), what the mod is doing whenever it changes: the view, zoom and planets vs your ship, and how much turning and sensitivity are slowed, e.g. \"flight - zoom x4.0, planets x4.0\", then \"Turning: x0.25 - max turn rate 0.375 [1.5], ...\" and \"Sensitivity: x0.25 - mouse 0.00488 [0.0195], ...\" (in use [the game's])." },
-			{ "Testing", "Log", "Debug", "bMessagesStay", "Keep them on screen", Kind::kBool, 0, 1, nullptr,
+			{ "Debug", "Log", "Debug", "bMessagesStay", "Keep them on screen", Kind::kBool, 0, 1, nullptr,
 				"On: the three lines stay in the top-right corner while you fly (third-person flight only), updated as they change, in the look of the game's notifications (the first one goes out as a notification to learn that look). Off: game notifications, each time something changes.",
 				"Debug", "bShowMessages" },
-			{ "Testing", "Log", "Debug", "bLogCamera", "Log ship cameras", Kind::kBool, 0, 1, nullptr,
+			{ "Debug", "Log", "Debug", "bLogCamera", "Log ship cameras", Kind::kBool, 0, 1, nullptr,
 				"Each ship view's camera distance and lens in PlanetsNotBalls.log (Documents\\My Games\\Starfield\\SFSE\\Logs), every 5 seconds while it lasts." },
-			{ "Testing", "Log", "Debug", "bLogSettings", "Log the game's settings at start", Kind::kBool, 0, 1, nullptr,
+			{ "Debug", "Log", "Debug", "bLogSettings", "Log the game's settings at start", Kind::kBool, 0, 1, nullptr,
 				"The game's own INI settings about ships, flight, space and the lens, listed in the log when the game starts (for [GameIniWhileFlying] in the INI)." },
 		};
 
@@ -440,7 +469,8 @@ namespace PNB::Menu
 				// Indented under the switch it needs, greyed out while that's off, with a corner line
 				// from the setting above, as in a tree.
 				const auto  parent = e.needsKey ? IndexOf(e.needsSection, e.needsKey) : std::nullopt;
-				const char* off = parent && AsFloat(g_values[*parent].text, 1.0f) == 0.0f ? kEntries[*parent].label : nullptr;
+				const bool  parentOn = parent && AsFloat(g_values[*parent].text, 1.0f) != 0.0f;
+				const char* off = parent && parentOn == e.needsOff ? kEntries[*parent].label : nullptr;
 				const float kStep = ImGuiMCP::GetFontSize() * 3.4f;
 				if (parent) {
 					ImGuiMCP::Indent(kStep);
@@ -452,7 +482,7 @@ namespace PNB::Menu
 					ImGuiMCP::ImDrawListManager::AddLine(list, ImGuiMCP::ImVec2{ x, at.y - h * 0.35f }, ImGuiMCP::ImVec2{ x, at.y + h * 0.5f }, grey, 1.5f);
 					ImGuiMCP::ImDrawListManager::AddLine(list, ImGuiMCP::ImVec2{ x, at.y + h * 0.5f }, ImGuiMCP::ImVec2{ at.x - 6.0f, at.y + h * 0.5f }, grey, 1.5f);
 				}
-				g_needsNote = off ? std::format("Needs \"{}\" on.", off) : std::string{};
+				g_needsNote = off ? std::format("Needs \"{}\" {}.", off, e.needsOff ? "off" : "on") : std::string{};
 				if (off) {
 					ImGuiMCP::BeginDisabled(true);
 				}
@@ -462,7 +492,7 @@ namespace PNB::Menu
 				}
 				if (off) {
 					ImGuiMCP::SameLine();
-					ImGuiMCP::TextDisabled("%s", "(off)");
+					ImGuiMCP::TextDisabled("%s", e.needsOff ? "(same as flight)" : "(off)");
 					ImGuiMCP::EndDisabled();
 				}
 				g_needsNote.clear();
@@ -486,7 +516,7 @@ namespace PNB::Menu
 			if (std::string_view{ a_page } == "Experimental") {
 				note("Experimental options may not work, and are for trying things out and reporting what the log says.");
 			}
-			if (std::string_view{ a_page } == "Testing") {
+			if (std::string_view{ a_page } == "Flight") {
 				note("Zoom makes everything bigger, your ship and the universe alike. Planets vs your ship makes your ship smaller next to everything else. Zoom and Planets vs your ship at the same value: your ship at its usual size, everything else that many times bigger.");
 			}
 			if (!g_status.empty()) {
@@ -495,8 +525,13 @@ namespace PNB::Menu
 		}
 
 		void __stdcall DrawGeneral() { DrawPage("General"); }
-		void __stdcall DrawTesting() { DrawPage("Testing"); }
+		void __stdcall DrawFlight() { DrawPage("Flight"); }
+		void __stdcall DrawCruise() { DrawPage("Cruise"); }
+		void __stdcall DrawSituations() { DrawPage("Situations"); }
+		void __stdcall DrawCinematics() { DrawPage("Ship cinematics"); }
+		void __stdcall DrawControls() { DrawPage("Controls"); }
 		void __stdcall DrawExperimental() { DrawPage("Experimental"); }
+		void __stdcall DrawDebug() { DrawPage("Debug"); }
 	}
 
 	void Register()
@@ -508,8 +543,13 @@ namespace PNB::Menu
 		ReadAll();
 		SFSEMenuFramework::SetSection("Planets, not Balls");
 		SFSEMenuFramework::AddSectionItem("General", &DrawGeneral);
-		SFSEMenuFramework::AddSectionItem("Testing", &DrawTesting);
+		SFSEMenuFramework::AddSectionItem("Flight", &DrawFlight);
+		SFSEMenuFramework::AddSectionItem("Cruise", &DrawCruise);
+		SFSEMenuFramework::AddSectionItem("Situations", &DrawSituations);
+		SFSEMenuFramework::AddSectionItem("Ship cinematics", &DrawCinematics);
+		SFSEMenuFramework::AddSectionItem("Controls", &DrawControls);
 		SFSEMenuFramework::AddSectionItem("Experimental", &DrawExperimental);
+		SFSEMenuFramework::AddSectionItem("Debug", &DrawDebug);
 		REX::INFO("Settings page: added to SFSE Menu Framework ({} settings)", kCount);
 	}
 }

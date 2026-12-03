@@ -180,6 +180,38 @@ namespace PNB::ShipCamera
 		// Approach (0.2.8): how far the flight camera is towards set 2 (0..1), from the main thread's
 		// look at what your ship faces; and the target zoom the camera eases to, for the message.
 		std::atomic<float> g_approachT{ 0.0f };
+		std::atomic<int>   g_approachKind{ 0 };  // 0.3.0: the ApproachKind the blend is for (its close-up camera)
+		std::atomic_bool   g_inHail{ false };   // 0.3.0: a hail's conversation is open (main thread)
+
+		enum class ApproachKind : int
+		{
+			kNone = 0,
+			kShip,
+			kStation,
+			kPlanet,
+		};
+
+		// 0.3.0: the settings for each kind of target in the mode you're in. In cruise mode only
+		// planets and moons count (the flight ones unless "Same as flight" is off).
+		struct ActiveKinds
+		{
+			const Settings::ApproachKind* ships;
+			const Settings::ApproachKind* stations;
+			const Settings::ApproachKind* planets;
+		};
+		ActiveKinds Kinds(const Settings& a_s, bool a_cruise)
+		{
+			static const Settings::ApproachKind kOff{ false };
+			const auto& a = a_s.approach;
+			if (a_cruise) {
+				return { &kOff, &kOff, a.cruisePlanetsSame ? &a.planets : &a.cruisePlanets };
+			}
+			return { &a.ships, &a.stations, &a.planets };
+		}
+		const Settings::ApproachKind& KindSettings(const ActiveKinds& a_k, ApproachKind a_kind)
+		{
+			return a_kind == ApproachKind::kPlanet ? *a_k.planets : a_kind == ApproachKind::kStation ? *a_k.stations : *a_k.ships;
+		}
 		std::atomic<float> g_targetZoom{ 1.0f };
 
 		// Cruise mode (0.2.5): Papyrus Game.IsCruiseModeActive() (ID 1016812) is
@@ -278,7 +310,8 @@ namespace PNB::ShipCamera
 				return;  // the main thread is putting the camera back; never stall the engine
 			}
 			const auto& s = Settings::Get();
-			const auto& vs = s.For(a_view);
+			// 0.3.0: grav jumps and far travel take the flight camera's numbers unless their own are on.
+			const auto& vs = a_view == View::kFarTravel && s.farTravelSameAsFlight && s.For(View::kFarTravel).enabled ? s.For(View::kFlight) : s.For(a_view);
 			const auto  now = Clock::now();
 			g_lastFrame.store(now.time_since_epoch().count(), std::memory_order_relaxed);
 
@@ -343,9 +376,11 @@ namespace PNB::ShipCamera
 
 			// The numbers to be at: the view's, the combat camera's in combat (flight and far
 			// travel), or cruise mode's in cruise (flight; 0.2.5).
-			const bool combat = s.combat.enabled && g_inCombat.load(std::memory_order_relaxed) && a_view != View::kAction;
+			// 0.3.0: a hail's conversation takes the game's own framing (Situations > Hails).
+			const bool hail = s.hailsLeaveToGame && g_inHail.load(std::memory_order_relaxed) && a_view != View::kAction;
+			const bool combat = hail || (s.combat.enabled && g_inCombat.load(std::memory_order_relaxed) && a_view != View::kAction);
 			const bool cruise = !combat && s.cruise.enabled && g_inCruise.load(std::memory_order_relaxed) && a_view == View::kFlight;
-			ViewSettings target = combat ? s.combat : cruise ? s.cruise : vs;
+			ViewSettings target = hail ? ViewSettings{ true, 1.0f, 1.0f } : combat ? s.combat : cruise ? s.cruise : vs;
 			// Approach (0.2.8): flight and cruise blend towards the close-up numbers as your ship
 			// nears what it faces (by ratio, so x4 to x1 passes x2 halfway). Combat still wins.
 			// 0.2.15: the blend moves at most fApproachRate per second (0.2.14's test: a target that
@@ -359,7 +394,8 @@ namespace PNB::ShipCamera
 			if (!combat && a_view == View::kFlight && s.approach.enabled) {
 				const float t = g_own.approachT;
 				if (t > 0.0f) {
-					const auto& c = s.approach.closeUp;
+					const auto  kinds = Kinds(s, g_inCruise.load(std::memory_order_relaxed));
+					const auto& c = KindSettings(kinds, static_cast<ApproachKind>(g_approachKind.load(std::memory_order_relaxed))).closeUp;
 					target.zoom = std::pow(target.zoom, 1.0f - t) * std::pow(c.zoom, t);
 					target.planetScale = std::pow(target.planetScale, 1.0f - t) * std::pow(c.planetScale, t);
 				}
@@ -373,7 +409,7 @@ namespace PNB::ShipCamera
 				g_own.combat = combat;
 				g_own.cruise = cruise;
 				if (s.logCamera) {
-					REX::INFO("{}: easing to zoom x{:.2f}, planets x{:.2f}", combat ? "Combat" : cruise ? "Cruise mode" : wasCombat ? "Out of combat" : "Out of cruise mode", target.Zoom(), target.Distance());
+					REX::INFO("{}: easing to zoom x{:.2f}, planets x{:.2f}", hail ? "Hail" : combat ? "Combat" : cruise ? "Cruise mode" : wasCombat ? "Out of combat" : "Out of cruise mode", target.Zoom(), target.Distance());
 				}
 			}
 
@@ -655,13 +691,6 @@ namespace PNB::ShipCamera
 			}
 		}
 
-		enum class ApproachKind : int
-		{
-			kNone = 0,
-			kShip,
-			kStation,
-			kPlanet,
-		};
 		const char* KindName(ApproachKind a_kind)
 		{
 			switch (a_kind) {
@@ -1317,6 +1346,14 @@ namespace PNB::ShipCamera
 			return true;
 		}
 
+		void SetApproach(float a_t, ApproachKind a_kind)
+		{
+			g_approachT.store(a_t, std::memory_order_relaxed);
+			if (a_t > 0.0f) {
+				g_approachKind.store(static_cast<int>(a_kind), std::memory_order_relaxed);
+			}
+		}
+
 		// Main thread, a few times a second: the object your ship faces (the nearest one ahead, or in
 		// any direction in the experimental mode), by kind, and the blend it calls for. Ships are the
 		// references whose base is the same kind of form as your own ship's; stations and structures
@@ -1325,13 +1362,17 @@ namespace PNB::ShipCamera
 		void ScanApproach(RE::TESObjectREFR* a_ship, RE::NiAVObject* a_shipRoot, RE::NiAVObject* a_cameraRoot, bool a_active)
 		{
 			const auto& a = Settings::Get().approach;
+			const auto  kinds = Kinds(Settings::Get(), g_inCruise.load(std::memory_order_relaxed));
+			const auto& ships = *kinds.ships;
+			const auto& stations = *kinds.stations;
+			const auto& planets = *kinds.planets;
 			static ApproachPick last{};
 			static void* lastCell = nullptr;
 			static auto nextLog = Clock::now();
 			if (!a_active || !a.enabled || !a_ship || !a_shipRoot || !a_cameraRoot) {
 				if (last.kind != ApproachKind::kNone || g_approachT.load(std::memory_order_relaxed) != 0.0f) {
 					last = {};
-					g_approachT.store(0.0f, std::memory_order_relaxed);
+					SetApproach(0.0f, ApproachKind::kNone);
 					std::scoped_lock lock(g_approachTextMutex);
 					g_approachText.clear();
 				}
@@ -1345,7 +1386,6 @@ namespace PNB::ShipCamera
 					static std::string lastList;
 					std::string        list;
 					const auto         forward = Mul(Forward(a_cameraRoot->world.rotate), g_forwardSign.load(std::memory_order_relaxed));
-					const float        cosAhead = std::cos(a.aheadAngle * std::numbers::pi_v<float> / 180.0f);
 					ApproachPick       best{};
 					const Tracked*     bestT = nullptr;
 					// 0.2.17: planets' distances from the HUD's own target icons (the distance it shows
@@ -1375,11 +1415,11 @@ namespace PNB::ShipCamera
 								continue;
 							}
 							const float off = std::atan(std::hypot(icon->x, icon->y) * tanTop) * 180.0f / std::numbers::pi_v<float>;
-							if (!t.info && a.objects != 2 && off > a.planetsAheadAngle) {
+							if (!t.info && a.objects != 2 && off > planets.ahead) {
 								continue;
 							}
 							const float d = icon->metres;
-							const float t01 = ApproachT(a.planets, d / 1000.0f);
+							const float t01 = ApproachT(planets, d / 1000.0f);
 							if (t.info || (!(bestT && bestT->info) && (best.kind == ApproachKind::kNone || t01 > best.t || (t01 == best.t && d < best.distance)))) {
 								best = { nullptr, ApproachKind::kPlanet, d, 0.0f, off, t01 };
 								bestT = &t;
@@ -1397,9 +1437,6 @@ namespace PNB::ShipCamera
 						const auto  to = Sub(obj->world.translate, a_shipRoot->world.translate);
 						const float len = Length(to);
 						const float cosA = len > 0.01f ? Dot(to, forward) / len : 1.0f;
-						if (!t.info && a.objects != 2 && cosA < cosAhead) {
-							continue;  // not ahead (your selected target counts wherever it is)
-						}
 						// HUD types (0.2.16 log): 5 ships (2 for some ships, e.g. once selected), 4 stations,
 						// staryards and signals, 7 planets and moons, 1 star systems. Names as a fallback.
 						const std::string_view n{ t.name };
@@ -1409,7 +1446,11 @@ namespace PNB::ShipCamera
 						                     (t.type != kHudTypeShip && t.type != kHudTypeShip2 &&
 												 std::ranges::any_of(kStationWords, [&](const char* w) { return n.find(w) != std::string_view::npos; }));
 						const auto  kind = station ? ApproachKind::kStation : ApproachKind::kShip;
-						const float t01 = ApproachT(station ? a.stations : a.ships, distance);
+						const auto& ks = station ? stations : ships;
+						if (!t.info && a.objects != 2 && cosA < std::cos(ks.ahead * std::numbers::pi_v<float> / 180.0f)) {
+							continue;  // not ahead (your selected target counts wherever it is)
+						}
+						const float t01 = ApproachT(ks, distance);
 						const bool  better = t.info || (!(bestT && bestT->info) && (best.kind == ApproachKind::kNone || t01 > best.t || (t01 == best.t && distance < best.distance)));
 						if (better) {
 							best = { ref, kind, distance, radius, std::acos(std::clamp(cosA, -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>, t01 };
@@ -1421,7 +1462,7 @@ namespace PNB::ShipCamera
 						REX::INFO("HUD tracked targets ({}): {}", tracked.size(), list.empty() ? "none" : list);
 					}
 					if (bestT) {
-						g_approachT.store(best.t, std::memory_order_relaxed);
+						SetApproach(best.t, best.kind);
 						{
 							std::scoped_lock lock(g_approachTextMutex);
 							g_approachText = best.kind == ApproachKind::kPlanet ?
@@ -1478,8 +1519,8 @@ namespace PNB::ShipCamera
 						auto        shipBase = a_ship->GetBaseObject();
 						const bool  isShip = base && shipBase && base->GetFormType() == shipBase->GetFormType();
 						const auto  kind = isShip ? ApproachKind::kShip : ApproachKind::kStation;
-						const float t01 = ApproachT(isShip ? a.ships : a.stations, distance);
-						g_approachT.store(t01, std::memory_order_relaxed);
+						const float t01 = ApproachT(isShip ? ships : stations, distance);
+						SetApproach(t01, kind);
 						{
 							std::scoped_lock lock(g_approachTextMutex);
 							g_approachText = std::format("selected {} {:.0f} m - {:.0f}% close-up", KindName(kind), distance, t01 * 100.0f);
@@ -1516,8 +1557,8 @@ namespace PNB::ShipCamera
 				}
 				if (measured) {
 					const auto  kind = isShip ? ApproachKind::kShip : ApproachKind::kStation;
-					const float t01 = ApproachT(isShip ? a.ships : a.stations, distance);
-					g_approachT.store(t01, std::memory_order_relaxed);
+					const float t01 = ApproachT(isShip ? ships : stations, distance);
+					SetApproach(t01, kind);
 					{
 						std::scoped_lock lock(g_approachTextMutex);
 						g_approachText = std::format("crosshair {} {:.0f} m - {:.0f}% close-up", KindName(kind), distance, t01 * 100.0f);
@@ -1547,7 +1588,7 @@ namespace PNB::ShipCamera
 						float        t01 = 0.0f;
 						if (t.distance > 100000.0f) {  // over 100 km: a planet or moon (ships and stations show within a few km)
 							kind = ApproachKind::kPlanet;
-							t01 = ApproachT(a.planets, t.distance / 1000.0f);
+							t01 = ApproachT(planets, t.distance / 1000.0f);
 						} else {
 							// Ship or station: by the name for now (the type is in another HUD list, not read yet).
 							static constexpr std::array kStationWords{ "Staryard", "Station", "Outpost", "The Den", "The Eye", "The Key", "Shipyard",
@@ -1556,7 +1597,7 @@ namespace PNB::ShipCamera
 							if (std::ranges::any_of(kStationWords, [&](const char* w) { return n.find(w) != std::string_view::npos; })) {
 								kind = ApproachKind::kStation;
 							}
-							t01 = ApproachT(kind == ApproachKind::kStation ? a.stations : a.ships, t.distance);
+							t01 = ApproachT(kind == ApproachKind::kStation ? stations : ships, t.distance);
 						}
 						const bool better = best.kind == ApproachKind::kNone || t01 > best.t || (t01 == best.t && t.distance < best.distance);
 						if (better) {
@@ -1575,7 +1616,7 @@ namespace PNB::ShipCamera
 							if (!std::isfinite(hud[i].distance) || hud[i].distance < 0.0f || !std::isfinite(hud[i].angle)) {
 								continue;  // not a number we understand
 							}
-							const bool ahead = a.objects == 2 || std::abs(hud[i].angle) <= a.aheadAngle;
+							const bool ahead = a.objects == 2 || std::abs(hud[i].angle) <= ships.ahead;
 							if (ahead && consider(i, a.objects == 2 ? "the nearest target around you" : "the nearest target ahead")) {
 								picked = i;
 							}
@@ -1584,7 +1625,7 @@ namespace PNB::ShipCamera
 					if (best.t <= 0.0f) {
 						best.t = 0.0f;
 					}
-					g_approachT.store(best.t, std::memory_order_relaxed);
+					SetApproach(best.t, best.kind);
 					{
 						std::scoped_lock lock(g_approachTextMutex);
 						g_approachText = picked < 0 ? "nothing near" :
@@ -1623,7 +1664,7 @@ namespace PNB::ShipCamera
 			// nothing; CCC SF crashed on load reading cells' references. Experimental, off by default.
 			if (!a.searchObjects) {
 				if (g_approachT.load(std::memory_order_relaxed) != 0.0f) {
-					g_approachT.store(0.0f, std::memory_order_relaxed);
+					SetApproach(0.0f, ApproachKind::kNone);
 				}
 				std::scoped_lock lock(g_approachTextMutex);
 				g_approachText = "nothing ahead";
@@ -1675,7 +1716,7 @@ namespace PNB::ShipCamera
 
 			const RE::NiPoint3 shipAt = a_shipRoot->world.translate;
 			const RE::NiPoint3 forward = Mul(Forward(a_cameraRoot->world.rotate), g_forwardSign.load(std::memory_order_relaxed));
-			const float        cosAhead = std::cos(a.aheadAngle * std::numbers::pi_v<float> / 180.0f);
+			const float        cosAhead = std::cos(ships.ahead * std::numbers::pi_v<float> / 180.0f);
 			auto*              player = RE::PlayerCharacter::GetSingleton();
 
 			ApproachPick best{};
@@ -1717,7 +1758,7 @@ namespace PNB::ShipCamera
 					continue;  // not ahead (unless you're inside its bounds)
 				}
 				const float distance = std::max(0.0f, centreDistance - radius);
-				const float t = ApproachT(kind == ApproachKind::kShip ? a.ships : a.stations, distance);
+				const float t = ApproachT(kind == ApproachKind::kShip ? ships : stations, distance);
 				if (t > best.t || (t == best.t && best.ref && distance < best.distance) || (!best.ref && t > 0.0f)) {
 					best = { ref, kind, distance, radius, std::acos(std::clamp(cosA, -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>, t };
 				}
@@ -1725,7 +1766,7 @@ namespace PNB::ShipCamera
 			if (best.t <= 0.0f) {
 				best = {};
 			}
-			g_approachT.store(best.t, std::memory_order_relaxed);
+			SetApproach(best.t, best.kind);
 			{
 				std::scoped_lock lock(g_approachTextMutex);
 				g_approachText = ApproachText(best);
@@ -2310,6 +2351,14 @@ namespace PNB::ShipCamera
 		const bool mainThread = OnMainThread();
 		if (mainThread) {
 			g_menuOpen.store(SettingsMenuOpen(), std::memory_order_relaxed);
+			// 0.3.0: a hail is a conversation (the dialogue menu) while you're in a ship view.
+			static const RE::BSFixedString kDialogue{ "DialogueMenu" };
+			auto*      ui = RE::UI::GetSingleton();
+			const bool hail = ui && ui->IsMenuOpen(kDialogue) && g_activeView.load(std::memory_order_relaxed) >= 0 && !g_inCockpit.load(std::memory_order_relaxed);
+			if (hail != g_inHail.exchange(hail, std::memory_order_relaxed)) {
+				REX::INFO("Hail: a conversation {} in a ship view{}", hail ? "opened" : "closed",
+					hail ? (Settings::Get().hailsLeaveToGame ? " - the game's own framing until it ends" : " - your flight camera stays") : "");
+			}
 		}
 		const bool menu = g_menuOpen.load(std::memory_order_relaxed);
 		ApplyFollow(g_sensitivity, zooming && !menu, zoom, s.sensitivityFollowsZoom, s.sensitivitySettings);

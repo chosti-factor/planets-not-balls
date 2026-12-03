@@ -103,6 +103,49 @@ namespace PNB
 		std::uint64_t g_userTime = 0;
 	}
 
+	namespace
+	{
+		// 0.3.0: the approach settings moved to a section per kind of target. Lines of yours under
+		// the old names move to the new ones in your _user.ini (once; a new name you already have wins).
+		void MigrateUserIni()
+		{
+			struct Move
+			{
+				const wchar_t* fromSection;
+				const wchar_t* fromKey;
+				std::vector<std::pair<const wchar_t*, const wchar_t*>> to;
+			};
+			const Move moves[]{
+				{ L"Approach", L"fZoom", { { L"FlightShips", L"fZoom" }, { L"FlightStations", L"fZoom" }, { L"FlightPlanets", L"fZoom" } } },
+				{ L"Approach", L"fPlanetScale", { { L"FlightShips", L"fPlanetScale" }, { L"FlightStations", L"fPlanetScale" }, { L"FlightPlanets", L"fPlanetScale" } } },
+				{ L"Approach", L"fAheadAngle", { { L"FlightShips", L"fAheadAngle" }, { L"FlightStations", L"fAheadAngle" } } },
+				{ L"Approach", L"fPlanetsAheadAngle", { { L"FlightPlanets", L"fAheadAngle" } } },
+				{ L"Approach", L"bShips", { { L"FlightShips", L"bEnabled" } } },
+				{ L"Approach", L"fShipsApproach", { { L"FlightShips", L"fApproach" } } },
+				{ L"Approach", L"fShipsClose", { { L"FlightShips", L"fClose" } } },
+				{ L"Approach", L"bStations", { { L"FlightStations", L"bEnabled" } } },
+				{ L"Approach", L"fStationsApproach", { { L"FlightStations", L"fApproach" } } },
+				{ L"Approach", L"fStationsClose", { { L"FlightStations", L"fClose" } } },
+				{ L"Approach", L"bPlanets", { { L"FlightPlanets", L"bEnabled" } } },
+				{ L"Approach", L"fPlanetsApproach", { { L"FlightPlanets", L"fApproach" } } },
+				{ L"Approach", L"fPlanetsClose", { { L"FlightPlanets", L"fClose" } } },
+			};
+			for (const auto& m : moves) {
+				const auto value = ReadRaw(kUserIniPath, m.fromSection, m.fromKey);
+				if (!value) {
+					continue;
+				}
+				for (const auto& [section, key] : m.to) {
+					if (!ReadRaw(kUserIniPath, section, key)) {
+						::WritePrivateProfileStringW(section, key, value->c_str(), kUserIniPath);
+					}
+				}
+				::WritePrivateProfileStringW(m.fromSection, m.fromKey, nullptr, kUserIniPath);
+				REX::INFO("Your _user.ini: [{}] {}={} moved to its 0.3.0 place(s)", Narrow(m.fromSection), Narrow(m.fromKey), Narrow(*value));
+			}
+		}
+	}
+
 	bool Settings::ReloadIfChanged()
 	{
 		const auto mainTime = WriteTime(kIniPath);
@@ -137,6 +180,8 @@ namespace PNB
 
 	void Settings::Load()
 	{
+		MigrateUserIni();
+
 		// Defaults, also used for anything an INI leaves out.
 		*this = Settings{};
 		views[static_cast<int>(View::kFlight)] = { true, 4.0f, 4.0f };
@@ -176,25 +221,28 @@ namespace PNB
 		ReadInto(L"Cruise", L"fZoom", cruise.zoom, 1.0f, 8.0f);
 		ReadInto(L"Cruise", L"fPlanetScale", cruise.planetScale, 1.0f, 20.0f);
 
+		ReadInto(L"Hails", L"bLeaveToGame", hailsLeaveToGame);
+		ReadInto(L"FarTravel", L"bSameAsFlight", farTravelSameAsFlight);
+
 		ReadInto(L"Approach", L"bEnabled", approach.enabled);
-		ReadInto(L"Approach", L"fZoom", approach.closeUp.zoom, 1.0f, 8.0f);
-		ReadInto(L"Approach", L"fPlanetScale", approach.closeUp.planetScale, 1.0f, 20.0f);
 		{
 			bool anyDirection = approach.objects == 2;
 			ReadInto(L"Approach", L"bAnyDirection", anyDirection);
 			approach.objects = anyDirection ? 2 : 1;
 		}
-		ReadInto(L"Approach", L"fAheadAngle", approach.aheadAngle, 2.0f, 90.0f);
-		ReadInto(L"Approach", L"fPlanetsAheadAngle", approach.planetsAheadAngle, 2.0f, 90.0f);
 		ReadInto(L"Approach", L"fMinStructureRadius", approach.minStructureRadius, 0.0f, 1000.0f);
 		ReadInto(L"Approach", L"bSearchObjects", approach.searchObjects);
 		ReadInto(L"Approach", L"fRate", approach.rate, 0.05f, 10.0f);
-		for (auto [kind, prefix] : { std::pair{ &approach.ships, L"Ships" }, std::pair{ &approach.stations, L"Stations" }, std::pair{ &approach.planets, L"Planets" } }) {
-			const std::wstring p{ prefix };
-			ReadInto(L"Approach", (L"b" + p).c_str(), kind->enabled);
-			ReadInto(L"Approach", (L"f" + p + L"Approach").c_str(), kind->approach, 1.0f, 1000000.0f);
-			ReadInto(L"Approach", (L"f" + p + L"Close").c_str(), kind->close, 0.0f, 1000000.0f);
+		ReadInto(L"CruisePlanets", L"bSameAsFlight", approach.cruisePlanetsSame);
+		for (auto [kind, section] : { std::pair{ &approach.ships, L"FlightShips" }, std::pair{ &approach.stations, L"FlightStations" },
+				 std::pair{ &approach.planets, L"FlightPlanets" }, std::pair{ &approach.cruisePlanets, L"CruisePlanets" } }) {
+			ReadInto(section, L"bEnabled", kind->enabled);
+			ReadInto(section, L"fAheadAngle", kind->ahead, 2.0f, 90.0f);
+			ReadInto(section, L"fApproach", kind->approach, 1.0f, 1000000.0f);
+			ReadInto(section, L"fClose", kind->close, 0.0f, 1000000.0f);
 			kind->close = std::min(kind->close, kind->approach * 0.99f);
+			ReadInto(section, L"fZoom", kind->closeUp.zoom, 1.0f, 8.0f);
+			ReadInto(section, L"fPlanetScale", kind->closeUp.planetScale, 1.0f, 20.0f);
 		}
 
 		ReadInto(L"Cockpit", L"fCockpitRadius", cockpitRadius, 0.5f, 20.0f);
@@ -253,12 +301,16 @@ namespace PNB
 		REX::INFO("  turning follows the zoom outside combat {:.0f}% ({} setting(s))", turningFollowsZoom * 100.0f, turningSettings.size());
 		REX::INFO("  in combat: {} - zoom x{:.2f}, planets x{:.2f}", combat.enabled ? "its own camera" : "the flight camera", combat.zoom, combat.planetScale);
 		REX::INFO("  in cruise mode: {} - zoom x{:.2f}, planets x{:.2f}", cruise.enabled ? "its own camera" : "the flight camera", cruise.zoom, cruise.planetScale);
-		REX::INFO("  approach: {} - close-up camera zoom x{:.2f}, planets x{:.2f}; {}; ships {} {:.0f}-{:.0f} m, stations and structures {} {:.0f}-{:.0f} m, planets and moons {} {:.0f}-{:.0f} km",
-			approach.enabled ? "on" : "off", approach.closeUp.zoom, approach.closeUp.planetScale,
-			approach.objects == 2 ? "nearest object in any direction (experimental)" : std::format("your locked target, or the nearest ship or station within {:.0f} degrees ahead (planets: {:.0f})", approach.aheadAngle, approach.planetsAheadAngle),
-			approach.ships.enabled ? "on" : "off", approach.ships.approach, approach.ships.close,
-			approach.stations.enabled ? "on" : "off", approach.stations.approach, approach.stations.close,
-			approach.planets.enabled ? "on" : "off", approach.planets.approach, approach.planets.close);
+		auto kindText = [](const char* a_name, const ApproachKind& k, const char* a_unit) {
+			return std::format("{} {} within {:.0f} deg, {:.0f}-{:.0f} {}, close-up zoom x{:.2f} planets x{:.2f}", a_name, k.enabled ? "on" : "off", k.ahead,
+				k.approach, k.close, a_unit, k.closeUp.zoom, k.closeUp.planetScale);
+		};
+		REX::INFO("  approach: {}{}; {}; {}; {}; cruise mode: planets {}", approach.enabled ? "on" : "off",
+			approach.objects == 2 ? " (nearest target in any direction, experimental)" : "", kindText("ships", approach.ships, "m"),
+			kindText("stations", approach.stations, "m"), kindText("planets", approach.planets, "km"),
+			approach.cruisePlanetsSame ? std::string{ "as in flight" } : kindText("", approach.cruisePlanets, "km"));
+		REX::INFO("  hails: {}; grav jumps and far travel: {}", hailsLeaveToGame ? "the game's camera" : "your flight camera",
+			farTravelSameAsFlight ? "the flight camera's numbers" : "their own numbers");
 		REX::INFO("  ship model scale x{:.2f}; {} game INI override(s) while flying; zoom through {}", shipModelScale, gameIni.size(),
 			zoomThroughSetFov ? "the game's set-FOV (experimental)" : "the game's ship lens setting");
 	}

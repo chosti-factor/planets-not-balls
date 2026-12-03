@@ -53,29 +53,36 @@ namespace PNB
 		// Cruise mode (0.2.5): flight eases over to these while the game's cruise mode is on (combat
 		// still wins). Off by default: cruise uses the flight camera.
 		ViewSettings cruise{ false, 4.0f, 4.0f };
+		// Hails (0.3.0): while a hail's conversation is open in a ship view, the game's own framing.
+		bool hailsLeaveToGame{ true };
+		// Grav jumps and far travel (0.3.0): the flight camera's numbers unless this is off.
+		bool farTravelSameAsFlight{ true };
 
-		// Approach (0.2.8): third-person flight (and cruise mode) blends from its own numbers (set 1)
-		// to these (set 2) as your ship nears the object it faces: none of set 2 at the approach
-		// distance or further, all of it at the closeness distance or nearer. Combat still wins.
+		// Approach (0.2.8; 0.3.0 layout): third-person flight blends from its own numbers to a
+		// close-up camera as your ship nears what it faces: none of the close-up at the approach
+		// distance or further, all of it at the closeness distance or nearer. Each kind of target
+		// has its own cone, distances and close-up camera. In cruise mode only planets and moons
+		// count, with the flight ones unless "Same as flight" is off. Combat and hails still win.
 		struct ApproachKind
 		{
-			bool  enabled{ true };
-			float approach{ 1500.0f };  // metres (planets: km)
-			float close{ 200.0f };
+			bool         enabled{ true };
+			float        ahead{ 9.0f };       // counts within this many degrees of the crosshair (selected targets anywhere)
+			float        approach{ 1500.0f };  // metres (planets: km)
+			float        close{ 200.0f };
+			ViewSettings closeUp{ true, 1.0f, 1.0f };
 		};
 		struct Approach
 		{
 			bool         enabled{ true };
-			ViewSettings closeUp{ true, 1.0f, 1.0f };  // set 2
-			int          objects{ 1 };                 // 1: locked target, else nearest ahead; 2: nearest any direction (experimental)
-			float        aheadAngle{ 9.0f };         // ships and stations
-			float        planetsAheadAngle{ 30.0f };  // 0.3.0: planets and moons (their HUD marker, at the centre)
-			ApproachKind ships{ true, 1500.0f, 200.0f };
-			ApproachKind stations{ true, 3000.0f, 500.0f };
-			ApproachKind planets{ true, 25000.0f, 5000.0f };  // km, as the ship HUD measures them
-			float        minStructureRadius{ 40.0f };      // smaller objects (crates, debris) don't count
-			bool         searchObjects{ false };           // experimental: also look through the cell and the 3D scene
-			float        rate{ 0.6f };                     // 0.2.15: the blend changes at most this much per second
+			int          objects{ 1 };  // 1: locked target, else nearest ahead; 2: nearest any direction (experimental)
+			ApproachKind ships{ true, 9.0f, 1500.0f, 200.0f };
+			ApproachKind stations{ true, 9.0f, 3000.0f, 500.0f };
+			ApproachKind planets{ true, 30.0f, 25000.0f, 5000.0f };  // km, as the ship HUD shows them
+			bool         cruisePlanetsSame{ true };                     // cruise mode: the flight planets' settings
+			ApproachKind cruisePlanets{ true, 30.0f, 25000.0f, 5000.0f };
+			float        minStructureRadius{ 40.0f };  // smaller objects (crates, debris) don't count
+			bool         searchObjects{ false };       // experimental: also look through the cell and the 3D scene
+			float        rate{ 0.6f };                 // 0.2.15: the blend changes at most this much per second
 		};
 		Approach approach;
 

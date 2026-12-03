@@ -4,10 +4,24 @@
 
 The approach camera works: ships, stations, planets and moons, from the ship HUD's own targets.
 
+### New
+- The F1 settings are now organised by what you're doing: General, Flight, Cruise, Situations,
+  Ship cinematics, Controls, Experimental and Debug.
+- Flight: the camera when nothing is near, then ships, stations and space POIs, and planets and
+  moons, each with its own on/off, cone ("ahead within"), approach and full close-up distances,
+  and its own close-up zoom and planets vs your ship.
+- Cruise mode: its own camera, and only planets and moons drive the close-up camera ("Same as
+  flight" by default, or their own settings).
+- Situations: combat, and hails, which now ease to the game's own framing while the conversation
+  is open ("Leave hails to the game", on by default; the log says when a hail opens and closes).
+- Ship cinematics: grav jumps and far travel use the flight camera by default ("Same as flight").
+- Approach settings in your PlanetsNotBalls_user.ini from before 0.3.0 move to their new places by
+  themselves (the log says "moved to its 0.3.0 place(s)").
+
 ### Changed
-- Planets and moons count within 30 degrees of the crosshair, ships and stations within 9 (both on
-  the F1 page: [Approach] fPlanetsAheadAngle, fAheadAngle). In 0.2.17 planets used the 9 degrees
-  and only counted when you looked at their centre.
+- Planets and moons count within 30 degrees of the crosshair, ships and stations within 9. In
+  0.2.17 planets used the 9 degrees and only counted when you looked at their centre.
+- The ship model size setting is off the F1 page (it's been switched off since 0.2.12).
 
 ## 0.2.17 - 2026-12-02 (test build)
 
