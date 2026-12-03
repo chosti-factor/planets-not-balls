@@ -1087,11 +1087,13 @@ namespace PNB::ShipCamera
 		// From the 0.2.14 dump: the array value's entries sit at +0x88 (begin) / +0x90 (end),
 		// 0x430 bytes each (10 entries that time), and each is the HUD's "low frequency" target
 		// record. Its fields (0x20-byte UI values, the number at +0x18), from the record's
-		// constructor: uniqueID +0x40 (the target's form ID: The Eye's 00012894 in the dump),
-		// handle +0x60, name +0x80, uTargetType +0xA0, isInfoTarget +0xC0, bIsHoverTarget +0xE0,
-		// bIsCelestialParentBody +0x1C0, iLevel +0x280, bIsCruiseTargetLock +0x3E0.
+		// constructor: uniqueID, handle, name, uTargetType, isInfoTarget, bIsHoverTarget,
+		// bIsCelestialParentBody, iLevel, bIsCruiseTargetLock. The constructor's offsets count from
+		// +0x10 into the entry (the 0.2.15 dump: the first value's vtable at +0x50, not +0x40; 0.2.15
+		// read the values' owner pointers instead), so kTrackedField adds 0x10.
 		constexpr std::size_t    kTrackedSize = 0x430;
 		constexpr std::ptrdiff_t kTrackedBegin = 0x88;
+		constexpr std::ptrdiff_t kTrackedField = 0x10 + 0x18;  // + the field's constructor offset
 
 		struct Tracked
 		{
@@ -1133,20 +1135,20 @@ namespace PNB::ShipCamera
 					return false;  // not a list of the same records
 				}
 				Tracked t;
-				ReadBytes(e + 0x40 + 0x18, &t.formID, sizeof(t.formID));
-				ReadName(e + 0x80 + 0x18, t.name);
-				ReadBytes(e + 0xA0 + 0x18, &t.type, sizeof(t.type));
+				ReadBytes(e + kTrackedField + 0x40, &t.formID, sizeof(t.formID));
+				ReadName(e + kTrackedField + 0x80, t.name);
+				ReadBytes(e + kTrackedField + 0xA0, &t.type, sizeof(t.type));
 				std::uint8_t b = 0;
-				ReadBytes(e + 0xC0 + 0x18, &b, 1);
+				ReadBytes(e + kTrackedField + 0xC0, &b, 1);
 				t.info = b != 0;
 				b = 0;
-				ReadBytes(e + 0xE0 + 0x18, &b, 1);
+				ReadBytes(e + kTrackedField + 0xE0, &b, 1);
 				t.hover = b != 0;
 				b = 0;
-				ReadBytes(e + 0x1C0 + 0x18, &b, 1);
+				ReadBytes(e + kTrackedField + 0x1C0, &b, 1);
 				t.celestial = b != 0;
 				b = 0;
-				ReadBytes(e + 0x3E0 + 0x18, &b, 1);
+				ReadBytes(e + kTrackedField + 0x3E0, &b, 1);
 				t.cruise = b != 0;
 				t.info = t.info || t.cruise;  // the cruise course counts like a selected target
 				a_out.push_back(t);

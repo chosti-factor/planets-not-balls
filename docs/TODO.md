@@ -43,6 +43,20 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.16: tracked targets read in the right place
+
+0.2.15 test (12-02 17:53-18:35): selected targets worked (ships 235 m and 985 m). The tracked list
+came out as pointers (62-70 entries, all '' type <address>, all "planet/moon cruise course
+hovered"): the record's values start at +0x50, not +0x40 (the dump shows the first value's vtable
+there), so 0.2.15 read each value's owner pointer. 0.2.16 adds 0x10. "HUD distances": nothing found
+in 15 searches. Cruise: no "given back" in the middle of cruise; some 2 s before cruise ends (the
+arrival). Haze: the three [SpaceScattering] values were set at 17:53:44 (look in game unknown).
+1. Log: "HUD tracked targets (N): <id> '<name>' type <small number> ..." with real names; only
+   the course marked "cruise course", only planets "planet/moon".
+2. Nothing selected, fly at a ship or a station: "Approach: HUD target '<name>' ..." and the
+   camera shifts.
+3. The type numbers for ships, stations, planets (for classing by type instead of name).
+
 ## Test 0.2.15: the HUD's tracked targets, decoded
 
 0.2.14 test (12-02 16:32): the selected target works: The Eye (00012894, base GBFM 0x41, so

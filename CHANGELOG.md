@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.16 - 2026-12-02 (test build)
+
+### Fixed
+- The HUD's tracked targets were read 16 bytes off, so every entry came out nameless, typed as a
+  planet and as the cruise course, and nothing was approached with nothing selected. Now read
+  where the values are; the log's "HUD tracked targets (N): ..." should show names and form IDs.
+
 ## 0.2.15 - 2026-12-02 (test build)
 
 ### New
