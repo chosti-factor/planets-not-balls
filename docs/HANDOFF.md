@@ -14,6 +14,7 @@ Last updated: 0.2.2 (2026-11-30).
 - Versions: each significant milestone raises the minor version (the user's rule, 2026-12-02).
   The approach camera working from the ship HUD's target list (tested in 0.2.11) becomes 0.3.0.
 - Testing: Claude may write to the user INI (F:\Ad Astra\overwrite\SFSE\Plugins\PlanetsNotBalls_user.ini) whenever we test something (the user's permission, 2026-12-02). Keep its existing lines.
+- Testing: Claude may also edit StarfieldCustom.ini, which is in the MO2 profile: F:\Ad Astra\profiles\Default\StarfieldCustom.ini (the user's permission, 2026-12-02). Keep its lines; add a comment line naming the test.
 - Look first for a system the game already has, or the information in it, that can do the job:
   that's efficient (the user's rule, 2026-12-02). New approaches are welcome too: in CCC SF some
   features were new systems, some hybrids, some just what the game already did. E.g. the approach

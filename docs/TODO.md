@@ -436,3 +436,8 @@ change (probably read at start only).
 - User INI: fMinimumCelestialOrbitRadiusMultiplier=1.02 while flying (GMST; the log shows the
   game's value) to get close to gas giants. Chosti Tweaks.esm already sets the cruise one to 1.1
   and the cruise stage distances; CruiseTweaks.esm sets it to 1.05 (load order decides).
+- Haze, second try: StarfieldCustom.ini (MO2 profile) [SpaceScattering] fFarScatteringScale 0.6
+  (game 0.3) and fScatteringScale 0.9 (game 0.45), read at start. fAerosolDensityScale left at the
+  user's 0.12 (their note: it affects stars).
+- Load order: Chosti Tweaks.esm loads after CruiseTweaks.esm and sets all three of its settings, so
+  CruiseTweaks changes nothing; Chosti Tweaks mostly repeats Free Lanes (SFBGS00D.esm) values.
