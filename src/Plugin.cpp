@@ -1,3 +1,4 @@
+#include "Atmosphere.h"
 #include "Menu.h"
 #include "Settings.h"
 #include "ShipCamera.h"
@@ -67,8 +68,11 @@ SFSE_PLUGIN_LOAD(const SFSE::LoadInterface* a_sfse)
 			}
 			if (a_msg->type == SFSE::MessagingInterface::kPostLoad) {
 				PNB::Menu::Register();  // the F1 settings page, once every plugin is loaded (SFSE Menu Framework is optional)
-			} else if (a_msg->type == SFSE::MessagingInterface::kPostDataLoad && PNB::Settings::Get().logSettings) {
-				PNB::ShipCamera::LogGameSettings();
+			} else if (a_msg->type == SFSE::MessagingInterface::kPostDataLoad) {
+				if (PNB::Settings::Get().logSettings) {
+					PNB::ShipCamera::LogGameSettings();
+				}
+				PNB::Atmosphere::Tune();
 			}
 		});
 	}

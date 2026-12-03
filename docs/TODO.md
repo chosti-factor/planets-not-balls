@@ -56,6 +56,16 @@ on-screen icon's distance: root.Menu_mc.Reticle_mc."OnScreenIcon: Washakie".Inte
 2. Fly at a planet with its marker near the crosshair: "Approach: HUD target 'Akila' ... (planet or
    moon, type 7) n km away" and the camera shifts between 20,000 km (user INI) and 5,000 km.
 3. Ships only count within 9 degrees.
+4. Atmospheres (user INI fAtmosphereEdgeGlow=2.5): log "Atmospheres: N form(s), N with readable
+   values; N changed" and sample lines with edge exponent near 2 (the CK default) if the offsets
+   are right. In game: a stronger glow around atmosphere planets' edges (or only on the star map:
+   the CK page mentions the galaxy map). Offsets from the game's field list (BGSAtmosphere size
+   0x158, Settings +0x38; ScatteringSettings: ScatteringScale +0x54, EdgeEffectExponent +0x58,
+   EdgeEffectCoefficient +0x5C; reflection setup at 0x8BB770 / 0x8BBBE0).
+- Round 3 materials: clouds x3.5 (A); Jemison's ocean back to its own colour. Round 2 results:
+  Akila's soft rim nice (needs a little tweaking), Titan's different; red ocean exactly on the
+  oceans; no ripples or flow seen (Codos ocean, Jupiter, Mars): flow only works on effect
+  materials (atmospheres are 3LayerEffectEmissive, planets 4LayerStandard/1LayerStandard, deferred).
 
 ## Test 0.2.16: tracked targets read in the right place
 

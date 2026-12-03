@@ -97,6 +97,9 @@ namespace PNB
 		// Experimental (0.2.1): the zoom put on the lens the game hands its camera's set-FOV, at the
 		// three places that call it, instead of through the game's ship lens setting.
 		bool zoomThroughSetFov{ false };
+		float atmoEdgeCoefficient{ 1.0f };  // 0.2.17: the Atmosphere forms' glow around planets' edges, strength
+		float atmoEdgeExponent{ 1.0f };     //         and softness (higher: softer)
+		float atmoScatteringScale{ 1.0f };  //         and scattering strength
 		float setFovExtra{ 1.0f };  // 0.2.15: an extra zoom on the set-FOV way, to try things out
 
 		bool logSettings{ true };

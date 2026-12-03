@@ -22,7 +22,7 @@ MODS = {
     'D': 'PlanetsNotBalls - Test D Colour Detail',
     'E': 'PlanetsNotBalls - Test E Gas Giant Flow',
 }
-CLOUD_SPEED = 2.5   # round 1: x4 worked, a bit too fast
+CLOUD_SPEED = 3.5   # round 1: x4 a bit fast; round 2: x2.5 too slow
 OCEAN_NORMAL = '0.3'
 GAS_FLOWMAP = 'Data/Textures/Planets/HoudiniPlanets/AtmosphereMaps/Oceanic_02_Dense_FrameA_global_flow_normal.dds'
 COLOUR_TEX = 'Data/Textures/PlanetsNotBalls/PlanetDetail%s01_color.dds'
@@ -252,7 +252,8 @@ def main():
         j, w = rim(db, b, look)
         write(out, 'B', 'HoudiniPlanet_%s_atmosphere' % b, j)
         report['B ' + b] = w
-    for b, flow, red in (('Jemison', False, True), ('Codos', True, False)):
+    # round 2's red ocean sat right where the oceans are
+    for b, flow, red in (('Jemison', False, False), ('Codos', True, False)):
         j, w = water(db, survey, clues, b, flow, red)
         write(out, 'C', 'HoudiniPlanet_' + b, j)
         report['C ' + b] = w

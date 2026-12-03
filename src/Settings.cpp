@@ -204,6 +204,9 @@ namespace PNB
 
 		ReadInto(L"Experimental", L"bZoomThroughSetFov", zoomThroughSetFov);
 		ReadInto(L"Experimental", L"fSetFovExtra", setFovExtra, 0.25f, 8.0f);
+		ReadInto(L"Experimental", L"fAtmosphereEdgeGlow", atmoEdgeCoefficient, 0.0f, 20.0f);
+		ReadInto(L"Experimental", L"fAtmosphereEdgeSoftness", atmoEdgeExponent, 0.1f, 10.0f);
+		ReadInto(L"Experimental", L"fAtmosphereScattering", atmoScatteringScale, 0.0f, 10.0f);
 
 		auto readList = [&](const wchar_t* a_section, std::vector<std::string>& a_out) {
 			a_out.clear();

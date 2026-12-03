@@ -9,6 +9,11 @@
   <n> km away".
 - Ships, stations and planets are told apart by the HUD's own target types instead of by name.
 
+- Experimental: multipliers for the planets' Atmosphere forms, the records the Creation Kit edits:
+  the glow around planets' edges, how softly it fades, and the scattering strength ([Experimental]
+  fAtmosphereEdgeGlow, fAtmosphereEdgeSoftness, fAtmosphereScattering; 1 leaves them alone). The log
+  lists a few atmospheres' values when the game loads ("Atmosphere ...: edge exponent ...").
+
 ### Changed
 - "Ahead" is now within 9 degrees of the crosshair instead of 30 ([Approach] fAheadAngle).
 - The on-screen status says "nothing ahead" instead of "the ship HUD isn't up" when no target
