@@ -590,4 +590,103 @@ namespace PNB::Hud
 		}
 		last = std::move(texts);
 	}
+
+	namespace
+	{
+		// "5614 KM", "0.3 LS", "1.2 AU", "850 M" -> metres; -1 if it isn't a distance.
+		float ParseDistance(std::string_view a_text)
+		{
+			std::string t{ a_text };
+			std::erase(t, ',');
+			char*        end = nullptr;
+			const double v = std::strtod(t.c_str(), &end);
+			if (end == t.c_str()) {
+				return -1.0f;
+			}
+			std::string unit{ end };
+			std::erase_if(unit, [](char c) { return c == ' '; });
+			std::ranges::transform(unit, unit.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+			if (unit == "KM") {
+				return static_cast<float>(v * 1000.0);
+			}
+			if (unit == "M") {
+				return static_cast<float>(v);
+			}
+			if (unit == "LS") {
+				return static_cast<float>(v * 299792458.0);
+			}
+			if (unit == "AU") {
+				return static_cast<float>(v * 149597870700.0);
+			}
+			return -1.0f;
+		}
+	}
+
+	bool ReadTargetIcons(std::vector<TargetIcon>& a_out)
+	{
+		a_out.clear();
+		if (!CheckReady() || g_broken || g_fault) {
+			return false;
+		}
+		static bool stopped = false;
+		if (stopped) {
+			return false;
+		}
+		auto ref = OpenMovie("SpaceshipHudMenu");
+		if (!ref) {
+			return false;
+		}
+		Value top, menu, reticle;
+		if (!RootObject(ref->root, top) || !SafeGet(&top, "Menu_mc", &menu) || !menu.IsDisplayObject() ||
+			!SafeGet(&menu, "Reticle_mc", &reticle) || !reticle.IsDisplayObject()) {
+			return false;
+		}
+		// Half the stage's height in the reticle's units (the movie is laid out at 1080 high).
+		double halfH = 540.0;
+		Value  stage;
+		if (SafeGet(&top, "stage", &stage) && stage.IsObject()) {
+			const double h = Member(stage, "stageHeight", 0.0);
+			if (h > 100.0) {
+				halfH = h * 0.5;
+			}
+		}
+		const double scale = std::max(0.01, Member(reticle, "scaleY", 1.0));
+		const int children = static_cast<int>(Member(reticle, "numChildren", 0.0));
+		for (int i = 0; i < children && i < 300; ++i) {
+			Value index{ static_cast<std::int32_t>(i) };
+			Value child;
+			if (!SafeInvoke(&reticle, "getChildAt", &child, &index, 1) || !child.IsDisplayObject()) {
+				continue;
+			}
+			const std::string name = StringMember(child, "name");
+			constexpr std::string_view prefix = "OnScreenIcon: ";
+			if (!name.starts_with(prefix)) {
+				continue;
+			}
+			Value visible;
+			if (SafeGet(&child, "visible", &visible) && visible.IsBoolean() && !visible.GetBoolean()) {
+				continue;
+			}
+			Value internal, dist, field;
+			if (!SafeGet(&child, "Internal_mc", &internal) || !internal.IsDisplayObject() || !SafeGet(&internal, "Distance_mc", &dist) ||
+				!dist.IsDisplayObject() || !SafeGet(&dist, "Text_tf", &field) || !field.IsDisplayObject()) {
+				continue;
+			}
+			TargetIcon icon;
+			icon.name = name.substr(prefix.size());
+			icon.text = StringMember(field, "text");
+			icon.metres = ParseDistance(icon.text);
+			icon.x = static_cast<float>(Member(child, "x", 0.0) * scale / halfH);
+			icon.y = static_cast<float>(Member(child, "y", 0.0) * scale / halfH);
+			a_out.push_back(std::move(icon));
+		}
+		if (g_fault) {
+			REX::WARN("HUD: reading the ship HUD's target icons faulted in {}; stopped", g_faultWhat);
+			stopped = true;
+			g_fault = false;
+			a_out.clear();
+			return false;
+		}
+		return true;
+	}
 }

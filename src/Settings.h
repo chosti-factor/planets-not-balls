@@ -68,7 +68,7 @@ namespace PNB
 			bool         enabled{ true };
 			ViewSettings closeUp{ true, 1.0f, 1.0f };  // set 2
 			int          objects{ 1 };                 // 1: locked target, else nearest ahead; 2: nearest any direction (experimental)
-			float        aheadAngle{ 30.0f };          // "ahead": within this many degrees of where the camera looks
+			float        aheadAngle{ 9.0f };           // "ahead": within this many degrees of where the camera looks
 			ApproachKind ships{ true, 1500.0f, 200.0f };
 			ApproachKind stations{ true, 3000.0f, 500.0f };
 			ApproachKind planets{ true, 25000.0f, 5000.0f };  // km, as the ship HUD measures them

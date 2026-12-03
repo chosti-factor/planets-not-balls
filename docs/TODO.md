@@ -43,6 +43,20 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.2.17: planets by the HUD's icons, 9-degree cone, HUD types
+
+0.2.16 test (12-02 21:21-22:30): tracked targets decode (names, form IDs, types: 1 star system,
+2/5 ships, 4 stations/staryards/signals, 7 planets/moons; "planet/moon" flag only on the body
+you're near). Ships and stations drive the approach well; the cone (30 deg) too wide (user: 1/4-1/3
+-> 9 deg). Planets: no distance (their form IDs aren't references). The HUD text log shows each
+on-screen icon's distance: root.Menu_mc.Reticle_mc."OnScreenIcon: Washakie".Internal_mc.Distance_mc.Text_tf
+= "5614 KM" (also "0.3 LS"). Game's fMinimumCelestialOrbitRadiusMultiplier is 1.05 (1.02 set).
+1. Log: "HUD target icons (N): 'Akila' "0.1 LS" at x,y (n deg)" every 10 s: check the degrees
+   match where the marker is (0 at the crosshair, about 15-20 at the screen's top edge zoomed).
+2. Fly at a planet with its marker near the crosshair: "Approach: HUD target 'Akila' ... (planet or
+   moon, type 7) n km away" and the camera shifts between 20,000 km (user INI) and 5,000 km.
+3. Ships only count within 9 degrees.
+
 ## Test 0.2.16: tracked targets read in the right place
 
 0.2.15 test (12-02 17:53-18:35): selected targets worked (ships 235 m and 985 m). The tracked list

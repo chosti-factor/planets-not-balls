@@ -1094,6 +1094,10 @@ namespace PNB::ShipCamera
 		constexpr std::size_t    kTrackedSize = 0x430;
 		constexpr std::ptrdiff_t kTrackedBegin = 0x88;
 		constexpr std::ptrdiff_t kTrackedField = 0x10 + 0x18;  // + the field's constructor offset
+		constexpr std::uint32_t  kHudTypeShip2 = 2;
+		constexpr std::uint32_t  kHudTypeStation = 4;
+		constexpr std::uint32_t  kHudTypeShip = 5;
+		constexpr std::uint32_t  kHudTypePlanet = 7;
 
 		struct Tracked
 		{
@@ -1344,18 +1348,41 @@ namespace PNB::ShipCamera
 					const float        cosAhead = std::cos(a.aheadAngle * std::numbers::pi_v<float> / 180.0f);
 					ApproachPick       best{};
 					const Tracked*     bestT = nullptr;
+					// 0.2.17: planets' distances from the HUD's own target icons (the distance it shows
+					// under each name), and how far off the crosshair the icon sits.
+					static std::vector<Hud::TargetIcon> icons;
+					Hud::ReadTargetIcons(icons);
+					const float tanTop = g_own.cam ? static_cast<RE::NiCamera*>(g_own.cam)->viewFrustum.top : 0.5625f;
+					{
+						static auto nextIconLog = Clock::now();
+						if (!icons.empty() && Clock::now() >= nextIconLog) {
+							nextIconLog = Clock::now() + 10s;
+							std::string line;
+							for (const auto& i : icons) {
+								line += std::format("{}'{}' \"{}\" at {:.2f},{:.2f} ({:.0f} deg)", line.empty() ? "" : "; ", i.name, i.text, i.x, i.y,
+									std::atan(std::hypot(i.x, i.y) * tanTop) * 180.0f / std::numbers::pi_v<float>);
+							}
+							REX::INFO("HUD target icons ({}): {}", icons.size(), line);
+						}
+					}
 					for (const auto& t : tracked) {
 						list += std::format("{}{:08X} '{}' type {}{}{}{}", list.empty() ? "" : "; ", t.formID, static_cast<const char*>(t.name), t.type,
 							t.celestial ? " planet/moon" : "", t.cruise ? " cruise course" : t.info ? " selected" : "", t.hover ? " hovered" : "");
-						if (t.celestial || (t.formID && !t.name[0])) {
-							// A planet or moon: its distance from the HUD's distances list, by name (experiment).
-							const float d = t.celestial ? HudDistanceByName(t.name) : -1.0f;
-							if (d >= 0.0f) {
-								const float t01 = ApproachT(a.planets, d / 1000.0f);
-								if (t.info || (!(bestT && bestT->info) && (best.kind == ApproachKind::kNone || t01 > best.t))) {
-									best = { nullptr, ApproachKind::kPlanet, d, 0.0f, 0.0f, t01 };
-									bestT = &t;
-								}
+						if (t.type == kHudTypePlanet || t.celestial || (t.formID && !t.name[0])) {
+							// A planet or moon (HUD type 7): the distance its HUD icon shows, when on screen.
+							const auto icon = std::ranges::find_if(icons, [&](const Hud::TargetIcon& i) { return i.name == t.name; });
+							if (icon == icons.end() || icon->metres < 0.0f) {
+								continue;
+							}
+							const float off = std::atan(std::hypot(icon->x, icon->y) * tanTop) * 180.0f / std::numbers::pi_v<float>;
+							if (!t.info && a.objects != 2 && off > a.aheadAngle) {
+								continue;
+							}
+							const float d = icon->metres;
+							const float t01 = ApproachT(a.planets, d / 1000.0f);
+							if (t.info || (!(bestT && bestT->info) && (best.kind == ApproachKind::kNone || t01 > best.t || (t01 == best.t && d < best.distance)))) {
+								best = { nullptr, ApproachKind::kPlanet, d, 0.0f, off, t01 };
+								bestT = &t;
 							}
 							continue;
 						}
@@ -1373,10 +1400,14 @@ namespace PNB::ShipCamera
 						if (!t.info && a.objects != 2 && cosA < cosAhead) {
 							continue;  // not ahead (your selected target counts wherever it is)
 						}
+						// HUD types (0.2.16 log): 5 ships (2 for some ships, e.g. once selected), 4 stations,
+						// staryards and signals, 7 planets and moons, 1 star systems. Names as a fallback.
 						const std::string_view n{ t.name };
 						static constexpr std::array kStationWords{ "Staryard", "Station", "Starstation", "Outpost", "The Den", "The Eye", "The Key", "Shipyard",
 							"Spacedock", "Hub", "Relay", "Satellite", "Platform", "Port" };
-						const bool  station = std::ranges::any_of(kStationWords, [&](const char* w) { return n.find(w) != std::string_view::npos; });
+						const bool  station = t.type == kHudTypeStation ||
+						                     (t.type != kHudTypeShip && t.type != kHudTypeShip2 &&
+												 std::ranges::any_of(kStationWords, [&](const char* w) { return n.find(w) != std::string_view::npos; }));
 						const auto  kind = station ? ApproachKind::kStation : ApproachKind::kShip;
 						const float t01 = ApproachT(station ? a.stations : a.ships, distance);
 						const bool  better = t.info || (!(bestT && bestT->info) && (best.kind == ApproachKind::kNone || t01 > best.t || (t01 == best.t && distance < best.distance)));
@@ -1404,8 +1435,9 @@ namespace PNB::ShipCamera
 							nextLog = Clock::now() + 5s;
 							lastId = bestT->formID;
 							lastT = best.t;
-							REX::INFO("Approach: HUD target '{}' {:08X} ({}, type {}) {:.0f} m away, {:.0f} degrees off ahead - {:.0f}% of the way to the close-up camera",
-								static_cast<const char*>(bestT->name), bestT->formID, KindName(best.kind), bestT->type, best.distance, best.angle, best.t * 100.0f);
+							REX::INFO("Approach: HUD target '{}' {:08X} ({}, type {}) {} away, {:.0f} degrees off ahead - {:.0f}% of the way to the close-up camera",
+								static_cast<const char*>(bestT->name), bestT->formID, KindName(best.kind), bestT->type,
+								best.kind == ApproachKind::kPlanet ? std::format("{:.0f} km", best.distance / 1000.0f) : std::format("{:.0f} m", best.distance), best.angle, best.t * 100.0f);
 						}
 						return;
 					}
@@ -1594,7 +1626,7 @@ namespace PNB::ShipCamera
 					g_approachT.store(0.0f, std::memory_order_relaxed);
 				}
 				std::scoped_lock lock(g_approachTextMutex);
-				g_approachText = "the ship HUD isn't up";
+				g_approachText = "nothing ahead";
 				return;
 			}
 			if (g_cellOffset < 0 && !FindCellOffset(a_ship)) {

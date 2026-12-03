@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.17 - 2026-12-02 (test build)
+
+### New
+- Planets and moons now count for the approach camera: their distance is the one the ship HUD
+  shows under their name, and they count once their HUD marker is near the crosshair (or wherever
+  it is when selected). The log says "Approach: HUD target '<planet>' ... (planet or moon, type 7)
+  <n> km away".
+- Ships, stations and planets are told apart by the HUD's own target types instead of by name.
+
+### Changed
+- "Ahead" is now within 9 degrees of the crosshair instead of 30 ([Approach] fAheadAngle).
+- The on-screen status says "nothing ahead" instead of "the ship HUD isn't up" when no target
+  qualifies.
+
 ## 0.2.16 - 2026-12-02 (test build)
 
 ### Fixed
