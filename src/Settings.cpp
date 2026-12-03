@@ -184,7 +184,8 @@ namespace PNB
 			ReadInto(L"Approach", L"bAnyDirection", anyDirection);
 			approach.objects = anyDirection ? 2 : 1;
 		}
-		ReadInto(L"Approach", L"fAheadAngle", approach.aheadAngle, 5.0f, 90.0f);
+		ReadInto(L"Approach", L"fAheadAngle", approach.aheadAngle, 2.0f, 90.0f);
+		ReadInto(L"Approach", L"fPlanetsAheadAngle", approach.planetsAheadAngle, 2.0f, 90.0f);
 		ReadInto(L"Approach", L"fMinStructureRadius", approach.minStructureRadius, 0.0f, 1000.0f);
 		ReadInto(L"Approach", L"bSearchObjects", approach.searchObjects);
 		ReadInto(L"Approach", L"fRate", approach.rate, 0.05f, 10.0f);
@@ -254,7 +255,7 @@ namespace PNB
 		REX::INFO("  in cruise mode: {} - zoom x{:.2f}, planets x{:.2f}", cruise.enabled ? "its own camera" : "the flight camera", cruise.zoom, cruise.planetScale);
 		REX::INFO("  approach: {} - close-up camera zoom x{:.2f}, planets x{:.2f}; {}; ships {} {:.0f}-{:.0f} m, stations and structures {} {:.0f}-{:.0f} m, planets and moons {} {:.0f}-{:.0f} km",
 			approach.enabled ? "on" : "off", approach.closeUp.zoom, approach.closeUp.planetScale,
-			approach.objects == 2 ? "nearest object in any direction (experimental)" : std::format("your locked target, or the nearest object within {:.0f} degrees ahead", approach.aheadAngle),
+			approach.objects == 2 ? "nearest object in any direction (experimental)" : std::format("your locked target, or the nearest ship or station within {:.0f} degrees ahead (planets: {:.0f})", approach.aheadAngle, approach.planetsAheadAngle),
 			approach.ships.enabled ? "on" : "off", approach.ships.approach, approach.ships.close,
 			approach.stations.enabled ? "on" : "off", approach.stations.approach, approach.stations.close,
 			approach.planets.enabled ? "on" : "off", approach.planets.approach, approach.planets.close);

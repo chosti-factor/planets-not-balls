@@ -14,7 +14,7 @@ Planet size on screen depends only on the lens, not on where the camera is. Your
 depends on both. So this mod films flight like the cinematics: it pulls the camera back from
 your ship and narrows the lens. Planets get bigger, and your ship gets the same size or smaller.
 
-## Status: 0.2 test build
+## Status: 0.3 test build
 
 Each ship view has two settings:
 
@@ -39,6 +39,12 @@ its usual size and everything else is that many times bigger.
 - **Ship cinematics (docking, landing, takeoff):** left alone by default. Docking camera mods
   such as More Visualized Docking use their own camera.
 - **Cockpit:** left as the game has it.
+- **Approach camera (0.3):** a second set of zoom and planets settings for close-ups, blended
+  in by distance to what your ship faces: your selected target or cruise course, or else the
+  nearest ship, station, planet or moon near the crosshair (9 degrees for ships and stations,
+  30 for planets). It reads the ship HUD's own targets and the distances it shows. Each kind has
+  its own approach and closeness distances (ships 1500 to 200 m, stations 3000 to 500 m, planets
+  25,000 to 5,000 km), all on the F1 page.
 - **Test options:** draw your ship's model smaller (`[Ship] fModelScale`), and change any of
   the game's INI settings only while flying (`[GameIniWhileFlying]`).
 - **F1 settings page** (with SFSE Menu Framework): General (the mod's master switch), Testing

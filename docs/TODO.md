@@ -43,6 +43,15 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## 0.3.0 (milestone): the approach camera works
+
+0.2.17 test: ships and stations good at 9 degrees (now on the F1 page too); planets counted only
+when looking at their centre -> their own angle, 30 degrees (fPlanetsAheadAngle). Clouds x3.5
+look good. Test F colour maps (Akila, Callisto) look good, but they're made from the
+High-Resolution Planet Textures mod (closed permissions): the published version must start from
+the game's own maps. Atmosphere glow (fAtmosphereEdgeGlow=2.5) and the StarfieldCustom haze still
+to look at.
+
 ## Test 0.2.17: planets by the HUD's icons, 9-degree cone, HUD types
 
 0.2.16 test (12-02 21:21-22:30): tracked targets decode (names, form IDs, types: 1 star system,

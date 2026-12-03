@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 - 2026-12-03 (test build)
+
+The approach camera works: ships, stations, planets and moons, from the ship HUD's own targets.
+
+### Changed
+- Planets and moons count within 30 degrees of the crosshair, ships and stations within 9 (both on
+  the F1 page: [Approach] fPlanetsAheadAngle, fAheadAngle). In 0.2.17 planets used the 9 degrees
+  and only counted when you looked at their centre.
+
 ## 0.2.17 - 2026-12-02 (test build)
 
 ### New

@@ -1375,7 +1375,7 @@ namespace PNB::ShipCamera
 								continue;
 							}
 							const float off = std::atan(std::hypot(icon->x, icon->y) * tanTop) * 180.0f / std::numbers::pi_v<float>;
-							if (!t.info && a.objects != 2 && off > a.aheadAngle) {
+							if (!t.info && a.objects != 2 && off > a.planetsAheadAngle) {
 								continue;
 							}
 							const float d = icon->metres;
