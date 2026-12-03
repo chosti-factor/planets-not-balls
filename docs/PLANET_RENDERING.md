@@ -1,0 +1,123 @@
+# Planetary rendering in Starfield (1.16.244)
+
+How the game draws a planet seen from space, what each piece is for, and what Planets, not Balls
+does with it. Written from the game's own files (`Starfield - Materials.ba2`, the texture archives,
+`Starfield.exe`) and the Creation Kit wiki; tested in game where marked. Add to it as we learn more.
+
+Related: [DETAIL_LAYERS.md](DETAIL_LAYERS.md) (the surface detail mod), [TODO.md](TODO.md) (tests
+and results), `tools/` (the scripts named below).
+
+## The pieces at a glance
+
+A planet in space is three things drawn together, plus settings:
+
+1. **The surface material**: `Materials\Layered\LayeredMaterials\HoudiniPlanets\HoudiniPlanet_<Planet>.mat`,
+   a layered material (`4LayerStandard` on rocky planets, `1LayerStandard` on Mars and Jupiter).
+2. **The cloud shell**: `HoudiniPlanet_<Planet>_atmosphere.mat` (same folder), a slightly larger
+   sphere with an effect material (`3LayerEffectEmissive`).
+3. **The far version**: a one-layer copy inside the surface material ("VeryLow" objects), used far
+   away and on the star map.
+4. **The atmosphere record** (ATMO form, in the plugins, not a file): scattering, haze and the glow
+   around the planet's edge. The `[SpaceScattering]` INI settings sit on top of it.
+
+## A rocky planet (example: Jemison, 4 layers)
+
+| Part | What it is | Its files | What it's for | What we do with it |
+|---|---|---|---|---|
+| **Layer 1: base terrain** | The whole planet's surface | `textures\planets\houdiniplanets\biomemasks\jemison_color.dds` (its own colour map, 2048x4096 BC1 sRGB), normal / roughness / AO from a shared relief set (`terrainmapsshared\rock_04_thermal_*`) | All the colour you see; large-scale relief and shading | **Test F2/F3:** colour map upscaled 2x, its relief and tone baked in, oceans reworked (`tools/colourmap3.py`) |
+| **Blender 1** | Where layer 2 shows | `bakedmaps\blank_white.dds` (everywhere) | Mixes layer 2's relief over the whole planet | Surface Detail: turns on the detail-blend-mask switch (ParamBool 7) |
+| **Layer 2: secondary terrain** | Extra relief, no colour | A shared normal map (`rock_10_mixed_normal`) | Finer bumps over the base | **Surface Detail:** our tiling relief (lava rock on Jemison) on a tiling UV stream |
+| **Blender 2** | Where layer 3 shows | `jemison_surface_a_mask.dds` | Places surface type A | — |
+| **Layer 3: surface A** | Relief for one surface type, no colour | A shared set (`rock_03_mixed_*`) | Mesas, dunes, ... | **Surface Detail:** our relief (mesa) |
+| **Blender 3** | Where layer 4 shows | `jemison_ocean_mask.dds` (512x1024 BC4: white water, black land, soft near coasts) | Places the oceans | Test F3 reads it for water depth and the shallow band |
+| **Layer 4: ocean** (surface B on dry planets, with `<planet>_surface_b_mask.dds`) | Water: flat colour, roughness 0.3, metalness 0.01, AO 0.8, a faint ripple normal (`PlanetNoiseRidgeSwirl01_normal`, intensity 0.02, UV 10x20) | — | Water that catches the sun | Test C: ripples x15, flow, red check; ocean roughness test (Jemison 0.15, Akila 0.45) |
+| **Far version** (VeryLow) | One layer: the colour map only | — | Cheap stand-in far away and on the star map | Inherits colour map changes automatically |
+
+### Layers, textures and switches in detail
+
+- **Texture slots** in a texture set: 0 colour, 1 normal, 3 roughness, 4 metalness, 5 AO (2 opacity,
+  others unused here). A slot can hold a flat value instead of a file (TextureReplacement).
+- **Only layer 1 carries colour.** Layers 2-4 have no colour map, and their blenders don't blend
+  colour (ParamBool 0 off). Switching it on makes that layer's colour *replace* the colour map
+  where its mask shows (the red-ocean test did exactly that), so colour work has to happen in the
+  colour map itself. Test D (colour on layers 2-4) did nothing for this reason.
+- **The relief sets are shared.** `terrainmapsshared` holds a few dozen sets (`rock_01..10`,
+  `cratered_01..05`, `ice_01..05`, each `_mixed` and `_thermal`, each with `_normal` (BC5),
+  `_rough`, `_ao` (BC4), and some `_single_biome_lower/upper_mask`). They're laid out like the
+  colour maps (2048x4096) but don't follow any one planet's continents. Which set a planet uses is
+  in its material (layer 1's texture set; e.g. Akila `rock_03_thermal`, Washakie `rock_07_thermal`,
+  Callisto `cratered_01_thermal`).
+- **Map layout:** colour maps, relief sets and masks are two squares stacked (4096 tall x 2048
+  wide for the game's own maps): one per hemisphere, each centred on its pole. They don't wrap
+  left-right like a world map.
+- **Callisto's colour map is `alpha marae i_color.dds`** (its material points there).
+- **Flow doesn't work on planet surfaces.** Planet materials use the deferred route
+  (`4LayerStandard` / `1LayerStandard`); flow maps only work in effect materials. Tested: flow on
+  Codos's ocean, Jupiter and Mars didn't move.
+
+## The cloud shell (`<planet>_atmosphere.mat`)
+
+| Setting | Game's value (Jemison) | What it does | What we do |
+|---|---|---|---|
+| Shader | `3LayerEffectEmissive` (effect route) | Clouds; layers 2-3 are opacity layers | — |
+| FlowSettings: FlowSpeed / FlowExtent | 0.02 / 0.08, map `<...>_global_flow_normal.dds` | Moves the clouds | **Test A:** speed x3.5 (x4 too fast, x2.5 too slow) |
+| LayeredEdgeFalloff | start 45 deg, stop 70 deg, opacity 1 -> 0 | Fades the clouds toward the planet's edge | **Test B:** kept visible to the edge (soft: 55-89 deg, 35%; glow: 50-89 deg, 60%) |
+| EffectSettings: backlighting | scale 0.01, off | Light through the clouds when the sun is behind | Test B: 0.6 too bright; 0.15 on the glow look |
+| LOD (far) material | its own, start 0 / stop 90, opacity 0.75 -> 1 | Far away the clouds get denser at the edge | — |
+
+- The shell sits at a fixed height; the material can't lower it.
+- Earth, and the Sol gas giants, have only an empty stub here (no clouds, no flow).
+
+## A gas giant
+
+| | Rocky planet | Gas giant (Jupiter) |
+|---|---|---|
+| Layers | 4 (base + 3 masked) | 1, with its own colour, normal, roughness, AO and height maps (some, like Neptune, use 4 layers of bands) |
+| Colour | One colour map; other layers relief only | The bands are the colour map |
+| Cloud shell | A full cloud material with flow | An empty stub: no clouds, no flow |
+| Tried | Relief, colour maps, water | Test E: flow on the surface, ignored |
+| Next idea | — | A slowly flowing copy of the bands in the cloud-shell stub (effect materials can flow) |
+
+## The atmosphere record (ATMO) and haze
+
+From the Creation Kit wiki's "Atmosphere" page, and the game's own field list (Starfield.exe):
+
+- Each planet has an Atmosphere form, usually inheriting from a preset (`AtmoDefaultDense`,
+  `AtmoDefaultMedium`; 36 colour/density presets). Planets without one use `AtmoNone` /
+  `AtmoNoneFrozen`.
+- **Scattering settings** (BGSAtmosphere::ScatteringSettings, at form +0x38): Height (dense vs pale
+  colour), Rayleigh and Mie scattering (molecules, aerosols), Aerosol Phase Function,
+  **ScatteringScale** (+0x54), **EdgeEffectExponent** (+0x58, how softly the glow around the planet's
+  edge fades, default 2) and **EdgeEffectCoefficient** (+0x5C, how strong it is). The wiki says the
+  edge effect shows "on the planet or galaxy map".
+- Plugin 0.2.17+: `[Experimental] fAtmosphereEdgeGlow / fAtmosphereEdgeSoftness /
+  fAtmosphereScattering` multiply these at game load (not yet checked in game).
+- **INI:** `[SpaceScattering]` (fScatteringScale 0.45, fFarScatteringScale 0.3, fAerosolDensityScale,
+  ...). Changing them while flying did nothing (read at start); doubled in StarfieldCustom.ini for a
+  test (not yet seen). fAerosolDensityScale changes the stars, not the planets (user's own test).
+
+## Tools
+
+| Script | What it does |
+|---|---|
+| `tools/Extract-GameFiles.ps1` (+ `.bat`, readme) | Copies only the files matching a filter out of the game's archives |
+| `tools/colourmap3.py` | Colour map with the planet's relief and ocean mask baked in (Test F3) |
+| `tools/colourmap2.py` | The same without relief (Test F2), and the BC1 encoder |
+| `tools/planetlook.py` | The material tests (clouds, rim, water, flow, ocean roughness) |
+| `tools/planetdetail.py`, `build_planet_detail.py` | The surface detail relief (Surface Detail mod) |
+| `tools/matjson.py`, `cdb.py` | Reading the material database and writing .mat files |
+
+## Status of the tests (2026-12-03)
+
+| Test | What | Result |
+|---|---|---|
+| Surface Detail | Tiling relief on layers 2-4 | Most noticeable improvement |
+| A | Clouds faster | x3.5 looks good |
+| B | Cloud rim | Akila (soft) looks nice, needs tweaking; Titan different; too high to read as haze |
+| C | Ocean ripples, flow, red check | No visible effect; the red check showed the ocean layer sits on the oceans |
+| C (round 4) | Ocean roughness 0.15 / 0.45 | To test |
+| D | Colour on layers 2-4 | No effect (layers don't blend colour) |
+| E | Flow on gas giant / Mars surfaces | No effect |
+| F | Colour maps from the High-Resolution Planet Textures mod | Looked good; can't be published (closed permissions) |
+| F2/F3 | Colour maps from the game's own: 2x, relief, ocean depth | Strong chosen; Jemison, Akila, Washakie, Callisto to see in game |
+| Haze / edge glow | INI and ATMO multipliers | To test |
