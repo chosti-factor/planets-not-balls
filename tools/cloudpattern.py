@@ -83,7 +83,7 @@ if __name__ == '__main__':
 BLANK = 'Data/Textures/Planets/HoudiniPlanets/BakedMaps/blank_white.DDS'
 
 
-def haze(j, colour, opacity='0.6'):
+def haze(j, colour, opacity='0.6', patchy=None, scale=None, start='0', stop='88', edge='1'):
     """Test: the cloud shell's third layer becomes a haze, an even tint over the whole shell that is
     clear where you look straight down and thickens toward the planet's edge (the shell's edge
     falloff, now on for that layer too): an atmosphere seen from space. The small tiling clouds
@@ -106,8 +106,14 @@ def haze(j, colour, opacity='0.6'):
         o['Components'] = [c for c in o.get('Components', []) if not (c['Type'] == 'BSMaterial::MRTextureFile' and c['Index'] == slot)]
         o['Components'].append({'Data': {'FileName': name}, 'Index': slot, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2})
 
-    for slot in (0, 2):
-        file(ts, slot, BLANK)
+    # patchy: one of the game's tiling cloud opacity textures, so the haze isn't uniform
+    file(ts, 0, BLANK)
+    file(ts, 2, 'Data/Textures/Planets/HoudiniPlanets/TilingMetalRough/%s_opacity.DDS' % patchy if patchy else BLANK)
+    if scale:
+        uv = target(l3, 'BSMaterial::UVStreamID')
+        sc = comp(uv, 'BSMaterial::Scale')
+        if sc:
+            sc['Data']['Value']['Data'].update({'x': scale[0], 'y': scale[1]})
     r, g, b = colour
     mat['Components'] = [c for c in mat.get('Components', []) if c['Type'] != 'BSMaterial::Color']
     mat['Components'].append({'Data': {'Value': {'Data': {'x': r, 'y': g, 'z': b, 'w': opacity}, 'Type': 'XMFLOAT4'}}, 'Index': 0, 'Type': 'BSMaterial::Color'})
@@ -115,7 +121,7 @@ def haze(j, colour, opacity='0.6'):
     file(target(top, 'BSMaterial::BlenderID', 1), 0, BLANK)
     f = comp(top, 'BSMaterial::LayeredEdgeFalloffComponent')['Data']
     f['ActiveLayersMask'] = str(int(f.get('ActiveLayersMask', '1')) | 4)
-    for k, v in (('FalloffStartAngles', '0'), ('FalloffStopAngles', '88'), ('FalloffStartOpacities', '0'), ('FalloffStopOpacities', '1')):
+    for k, v in (('FalloffStartAngles', start), ('FalloffStopAngles', stop), ('FalloffStartOpacities', '0'), ('FalloffStopOpacities', edge)):
         lst = f.setdefault(k, {'Data': ['0', '0', '0'], 'ElementType': 'float', 'Type': '<collection>'})
         lst['Data'][2] = v
     return j

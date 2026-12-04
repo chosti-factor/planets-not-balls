@@ -43,6 +43,27 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test G round 3 results (2026-12-04)
+
+Colour maps great; Washakie's own clouds good; reliefs good; the rest of the planets very good and
+realistic. Ice caps on Jemison and Akila look like a messy palette-knife painting. Oceans: no
+difference seen, hard to tell under the clouds. Titan/Venus haze looked like a halo (perhaps the
+planets' own shading at the rim).
+
+## Test G round 4
+
+- Ice caps, two ways: Jemison smooth snow (30% of the ice relief, roughness 0.5); Akila the ice
+  relief (100%, roughness 0.5). Both colour maps baked again from the new layer 1 relief, so the
+  colour's shading matches the relief on the caps (it had the rock's under the ice before; likely
+  the "palette knife").
+- Oceans without clouds: Linnaeus II (Linnaeus system) has oceans and no cloud shell. Both glossy
+  ways at once: layer 1 roughness 0.08 under the oceans, the ocean blender's flags 1-3 on, the
+  ocean layer 0.1. Also ice caps (smooth) and its colour map.
+- Cloud shells fading out toward the edge (all cloud layers, 50 to 85 degrees, to nothing):
+  Jemison and Washakie. Looking straight down they should look as before.
+- Haze, other kind: Akila, patchy (the game's wispy dense clouds as its texture, broad), pale
+  blue, starting at 20 degrees and 70% at the edge.
+
 ## Test 0.3.3: atmospheres and filters found
 
 0.3.2's log: "Atmospheres: 0 form(s)" and "Planet look: 0 photo mode filter(s)": CommonLibSF's

@@ -85,20 +85,26 @@ def one(x):
     return x if x.ndim == 2 else x[..., 0]
 
 
-def build(planet, vanilla, rock, ice, surface_a, out, ocean_rough=None):
-    """ocean_rough: also set layer 1's roughness under the oceans (the planet's ocean mask) to this."""
+def build(planet, vanilla, rock, ice, surface_a, out, ocean_rough=None, cap_normal=1.0, cap_rough=None):
+    """ocean_rough: also set layer 1's roughness under the oceans (the planet's ocean mask) to this.
+    cap_normal: how much of the ice relief the caps get (0: flat, smooth snow; 1: the ice set's).
+    cap_rough: the caps' roughness (None: the ice set's x CAP_ROUGH)."""
     os.makedirs(out, exist_ok=True)
     shared = os.path.join(vanilla, 'terrainmapsshared')
     cap = cap_mask(read(os.path.join(vanilla, 'biomemasks', planet.lower() + '_color.dds'), 'RGB'))
     k = cap[..., None]
     nr = read(os.path.join(shared, rock + '_normal.dds'))[..., :2]
     ni = read(os.path.join(shared, ice + '_normal.dds'))[..., :2]
+    flat = np.full_like(ni, 0.5)
+    ni = flat + (ni - flat) * cap_normal
     write(os.path.join(out, planet + '_l1_normal.dds'), nr * (1 - k) + ni * k, 2)
     for kind in ('rough', 'ao'):
         r = one(read(os.path.join(shared, '%s_%s.dds' % (rock, kind))))
         i = one(read(os.path.join(shared, '%s_%s.dds' % (ice, kind))))
         if kind == 'rough':
-            i = i * CAP_ROUGH
+            i = i * CAP_ROUGH if cap_rough is None else np.full_like(i, float(cap_rough))
+        elif cap_normal < 1.0:
+            i = 1 - (1 - i) * cap_normal   # AO: less relief, less shading
         v = r * (1 - cap) + i * cap
         if kind == 'rough' and ocean_rough is not None:
             # the ocean mask is 512x1024 (white water): up to the relief's size, soft at the coast

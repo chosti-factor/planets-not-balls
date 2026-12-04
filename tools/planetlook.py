@@ -27,15 +27,15 @@ MODS = {
 # planet -> (rim look, ocean roughness or None for no ocean). Every planet gets the Surface Detail
 # relief, and clouds x CLOUD_SPEED when it has a cloud shell.
 # Round 6: Akila's relief too strong (its layer 2 has the plain rock relief at the game's 0.6)
-FULL_LOOK = {'Jemison': ('soft', '0.15'), 'Akila': ('soft', '0.15'), 'Washakie': ('soft', None),
-             'Callisto': ('soft', None)}
+FULL_LOOK = {'Jemison': ('fade', '0.15'), 'Akila': ('soft', '0.15'), 'Washakie': ('fade', None),
+             'Callisto': ('soft', None), 'Linnaeus II': ('soft', '0.1')}
 RELIEF_STRENGTH = {'Akila': 0.6}
 # ...and the other way to calm it: the same strength, with smooth "valleys" where the relief fades
 # out (about a quarter of the ground). Jemison has the same game settings as Akila (0.6 / 0.25).
 VALLEYS = {'Jemison'}
 # Polar caps as ice (icecaps.py makes the textures): layer 1 gets ice relief and roughness on the
 # caps, and layers 2-3 (our rock relief) stop at the caps
-ICE_CAPS = {'Jemison', 'Akila'}
+ICE_CAPS = {'Jemison', 'Akila', 'Linnaeus II'}
 # Round 3, clouds: Jemison fluffier tiling layers; Washakie (same clouds as Jemison in the game) its
 # own pattern blended from two of the game's; Akila as before, to compare
 CLOUD_FLUFFY = {'Jemison'}
@@ -44,7 +44,9 @@ CLOUD_FLUFFY = {'Jemison'}
 #   the ocean layer's blender doesn't pass roughness on;
 # Akila: the ocean blender's flags 1-3 switched on (unnamed in the files; 0 is "blend colour",
 #   4 "additive normals"), in case one of them is "blend roughness"
-OCEAN_BLENDER_FLAGS = {'Akila': (1, 2, 3)}
+OCEAN_BLENDER_FLAGS = {'Akila': (1, 2, 3), 'Linnaeus II': (1, 2, 3)}
+# Round 4: oceans were hard to judge under clouds: Linnaeus II has oceans and no cloud shell, and
+# gets both ways at once (layer 1 at 0.08 under the oceans, the flags on, the ocean layer at 0.1)
 CLOUD_BLEND = {'Washakie': ('oceanic_02_sparse_frameb', 'oceanic_02_dense_framea')}
 CLOUD_SPEED = 3.0   # round 1: x4 a bit fast; round 2: x2.5 too slow; Test G: x3.5 a bit fast
 # by the planet's cloud pattern (the start of the file name); anything else: CLOUD_SPEED
@@ -122,7 +124,10 @@ def faster_clouds(db, body, j=None):
 
 # round 1 (backlight 0.6, limb opacity 0.85): the rim showed, but far too bright and high above
 # the planet. Round 2 tries two softer looks: (backlight, limb opacity, start angle)
-RIM_LOOKS = {'soft': ('0', '0.35', '55'), 'glow': ('0.15', '0.6', '50')}
+RIM_LOOKS = {'soft': ('0', '0.35', '55'), 'glow': ('0.15', '0.6', '50'),
+             # round 4: the shell less like a shell: unchanged looking down, fading out to nothing
+             # toward the edge, on every cloud layer
+             'fade': ('0', '0', '50')}
 
 
 def rim(db, body, look, j=None):
@@ -139,10 +144,14 @@ def rim(db, body, look, j=None):
         f = comp(o, 'BSMaterial::LayeredEdgeFalloffComponent')
         if not f:
             continue
-        for k, vals in (('FalloffStartAngles', [start, '0', '0']), ('FalloffStopAngles', ['89', '0', '0']),
-                        ('FalloffStartOpacities', ['1', '0', '0']), ('FalloffStopOpacities', [limb, '0', '0'])):
-            f['Data'][k] = {'Data': vals, 'ElementType': 'float', 'Type': '<collection>'}
-    return j, '%s: backlight %s, edge %s-89 deg, limb opacity %s (near and far)' % (look, backlight or 'off', start, limb)
+        every = look == 'fade'
+        n = 3 if every else 1
+        for k, v in (('FalloffStartAngles', start), ('FalloffStopAngles', '85' if every else '89'),
+                     ('FalloffStartOpacities', '1'), ('FalloffStopOpacities', limb)):
+            f['Data'][k] = {'Data': [v] * n + ['0'] * (3 - n), 'ElementType': 'float', 'Type': '<collection>'}
+        if every:
+            f['Data']['ActiveLayersMask'] = '7'
+    return j, '%s: backlight %s, edge %s-%s deg, limb opacity %s (near and far)' % (look, backlight or 'off', start, '85' if look == 'fade' else '89', limb)
 
 
 def planet_with_detail(db, survey, clues, body, strength=1.0, valleys=False):
