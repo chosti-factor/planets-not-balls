@@ -13,8 +13,9 @@ Planets, not Balls is two mods, each with its own section here (working titles):
 #### New
 - Surface relief: tiling relief on every rocky planet's land layers, chosen by planet type and
   biome (rock, dunes, lava, mesa, ice and crater kinds), so planets aren't smooth balls up close.
-  Two ways to keep it calm, used across planets for variety: a lighter relief, or smooth
-  "valleys" where the relief fades out.
+  Three looks, chosen by each planet's nature with a fixed roll so neighbours differ: full
+  relief, a lighter relief, or smooth "valleys" where the relief fades out. Airless worlds keep
+  their relief sharpest; worlds with oceans are the most worn.
 - Colour maps: each planet's own colour map at twice the size, with its terrain's shading,
   oceans that darken with depth and lighter shallow shelves.
 - Clouds move 3.5 times faster, from near and from far, and stay visible to the planet's edge.

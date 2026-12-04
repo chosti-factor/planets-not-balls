@@ -74,8 +74,38 @@ def jitter(body, layer):
     return 0.8 + 0.45 * ((crc.crc('%s|%d' % (body.lower(), layer)) % 1000) / 999.0)
 
 
-def build(db, survey, clues, body, strength=1.0, mask=MASK):
-    """strength: multiplies the changed layers' normal intensity (the game's own value); 1 = as is."""
+# Three relief looks, all liked in Test G: full (the game's strengths), light (60%), and valleys
+# (full, with smooth patches where it fades out). Which one a planet gets follows its nature,
+# with a fixed per-planet dice roll so neighbours differ: airless worlds keep sharp relief (nothing
+# wears it down), worlds with an atmosphere are mixed, and worlds with oceans are the most worn.
+STYLES = {'full': (1.0, MASK), 'light': (0.6, MASK), 'valleys': (1.0, VALLEY_MASK)}
+ODDS = {'airless': (('full', 70), ('valleys', 30)),
+        'atmosphere': (('full', 34), ('valleys', 33), ('light', 33)),
+        'ocean': (('valleys', 50), ('light', 50))}
+
+
+def nature(db, info, body):
+    if any('ocean' in L['name'].lower() for L in info['layers']):
+        return 'ocean'
+    return 'atmosphere' if 'HoudiniPlanet_%s_atmosphere' % body in db.by_name else 'airless'
+
+
+def relief_style(db, info, body):
+    roll = crc.crc(body.lower() + '_pnb_relief') % 100
+    for style, odds in ODDS[nature(db, info, body)]:
+        if roll < odds:
+            return style
+        roll -= odds
+    return 'full'
+
+
+def build(db, survey, clues, body, strength=None, mask=None):
+    """strength: multiplies the changed layers' normal intensity (the game's own value); 1 = as is.
+    strength and mask left out: the planet's own style (relief_style)."""
+    if strength is None and mask is None:
+        strength, mask = STYLES[relief_style(db, survey[body], body)]
+    strength = 1.0 if strength is None else strength
+    mask = mask or MASK
     name = 'HoudiniPlanet_' + body
     info = survey[body]
     if info['shader'] != '4LayerStandard' or not info['layers'] or not info['layers'][0]['name'].endswith('terrain'):

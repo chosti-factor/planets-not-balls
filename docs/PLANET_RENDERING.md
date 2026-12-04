@@ -121,6 +121,22 @@ From the Creation Kit wiki's "Atmosphere" page, and the game's own field list (S
   ...). Changing them while flying did nothing (read at start); doubled in StarfieldCustom.ini for a
   test (not yet seen). fAerosolDensityScale changes the stars, not the planets (user's own test).
 
+## Relief looks per planet
+
+All three relief looks tested in Test G are kept: **full** (the game's own normal strengths),
+**light** (60%) and **valleys** (full, with the `PlanetDetailMask02` mask: about a quarter of the
+ground fades to 20%). `planetdetail.relief_style` picks one per planet from its nature, with a
+fixed roll from the planet's name so neighbours differ:
+
+| Planet | Odds | Rocky planets (count) |
+|---|---|---|
+| Airless (no cloud shell, no ocean) | full 70, valleys 30 | 723 full, 316 valleys |
+| Atmosphere, no ocean | full 34, valleys 33, light 33 | 63 / 51 / 71 |
+| Ocean | valleys 50, light 50 | 123 / 117 |
+
+The idea: nothing wears down relief on an airless world; wind and water smooth the others.
+Examples: Jemison and Akila light, Washakie and Callisto valleys, Mars and Luna full.
+
 ## Polar caps
 
 On many planets (Jemison, Akila) the white caps exist only in the colour map: all four layers cover
