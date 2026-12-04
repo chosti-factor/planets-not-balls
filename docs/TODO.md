@@ -43,6 +43,14 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.3.2: atmosphere height and haze
+
+- Test INI: [Experimental] fAtmosphereHaze=2.0 (with fAtmosphereEdgeGlow=2.55 from 0.2.17).
+- Log at load: "Atmosphere ...: ...; height H, haze (Mie) a b c" for 12 of them, then
+  "Atmospheres: N with height x1 and haze x2". Height and haze "?" means the offsets are wrong.
+- Look at planets with air (Jemison, Akila, Venus, Titan) from orbit: hazier limb, at the
+  atmosphere's own height?
+
 ## Test G round 3: haze shells (Titan, Venus)
 
 The cloud shell is already a collision-free sphere a little above the planet. On Titan (orange)
