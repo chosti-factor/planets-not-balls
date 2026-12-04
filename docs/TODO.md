@@ -50,6 +50,19 @@ realistic. Ice caps on Jemison and Akila look like a messy palette-knife paintin
 difference seen, hard to tell under the clouds. Titan/Venus haze looked like a halo (perhaps the
 planets' own shading at the rim).
 
+## Test G round 4 results (2026-12-04)
+
+- Ice caps much better (the colour maps baked from the cap relief). Not said yet which of the two
+  (Jemison smooth snow, Akila ice relief) is preferred.
+- Linnaeus II's oceans looked the same: even layer 1 at 0.08, the ocean layer at 0.1 and the
+  blender's flags on show no glint with no clouds in the way. Roughness doesn't reach the screen
+  from orbit; glossy oceans need another way (or are dropped).
+- Clouds (fading edges) look better; a bit more tuning later.
+- With 0.3.3's atmospheres at edge glow x6.05, softness x1.5 (and height x10, haze x6 on 2 of
+  599): a white atmosphere, and the whole planet turned bright white. Screenshot and video on the
+  gaming PC. Likely the edge coefficient x6 (the edge effect spreads over the disc); which planet
+  to ask.
+
 ## Test G round 4
 
 - Ice caps, two ways: Jemison smooth snow (30% of the ice relief, roughness 0.5); Akila the ice
