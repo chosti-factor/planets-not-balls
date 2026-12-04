@@ -27,7 +27,7 @@ MODS = {
 # planet -> (rim look, ocean roughness or None for no ocean). Every planet gets the Surface Detail
 # relief, and clouds x CLOUD_SPEED when it has a cloud shell.
 # Round 6: Akila's relief too strong (its layer 2 has the plain rock relief at the game's 0.6)
-FULL_LOOK = {'Jemison': ('soft', '0.15'), 'Akila': ('soft', '0.45'), 'Washakie': ('soft', None),
+FULL_LOOK = {'Jemison': ('soft', '0.15'), 'Akila': ('soft', '0.15'), 'Washakie': ('soft', None),
              'Callisto': ('soft', None)}
 RELIEF_STRENGTH = {'Akila': 0.6}
 # ...and the other way to calm it: the same strength, with smooth "valleys" where the relief fades
@@ -39,9 +39,17 @@ ICE_CAPS = {'Jemison', 'Akila'}
 # Round 3, clouds: Jemison fluffier tiling layers; Washakie (same clouds as Jemison in the game) its
 # own pattern blended from two of the game's; Akila as before, to compare
 CLOUD_FLUFFY = {'Jemison'}
+# Round 3, oceans: roughness 0.15 and 0.45 looked the same (matte). Two guesses, one per planet:
+# Jemison: layer 1's own roughness map is 0.1 under the oceans (icecaps.py --ocean-rough), in case
+#   the ocean layer's blender doesn't pass roughness on;
+# Akila: the ocean blender's flags 1-3 switched on (unnamed in the files; 0 is "blend colour",
+#   4 "additive normals"), in case one of them is "blend roughness"
+OCEAN_BLENDER_FLAGS = {'Akila': (1, 2, 3)}
 CLOUD_BLEND = {'Washakie': ('oceanic_02_sparse_frameb', 'oceanic_02_dense_framea')}
-CLOUD_SPEED = 3.5   # round 1: x4 a bit fast; round 2: x2.5 too slow
-OCEAN_NORMAL = '0.3'
+CLOUD_SPEED = 3.0   # round 1: x4 a bit fast; round 2: x2.5 too slow; Test G: x3.5 a bit fast
+# by the planet's cloud pattern (the start of the file name); anything else: CLOUD_SPEED
+CLOUD_SPEEDS = {'oceanic_02_sparse': 3.0, 'oceanic_02_dense': 3.0, 'super rotation_01_dense': 3.0}
+OCEAN_NORMAL = None   # Test C's 0.3 made Jemison's oceans look rough: back to the game's (0.02)
 GAS_FLOWMAP = 'Data/Textures/Planets/HoudiniPlanets/AtmosphereMaps/Oceanic_02_Dense_FrameA_global_flow_normal.dds'
 COLOUR_TEX = 'Data/Textures/PlanetsNotBalls/PlanetDetail%s01_color.dds'
 COLOUR_SIZE = 1024
@@ -91,6 +99,14 @@ def versions(j):
     return out
 
 
+def cloud_speed(j):
+    names = json.dumps(j).lower()
+    for pattern, k in CLOUD_SPEEDS.items():
+        if pattern + '_frame' in names:
+            return k
+    return CLOUD_SPEED
+
+
 def faster_clouds(db, body, j=None):
     j = j or atmosphere(db, body)
     said = []
@@ -99,7 +115,7 @@ def faster_clouds(db, body, j=None):
         if not c:
             continue
         old = float(c['Data'].get('FlowSpeed', '0.02'))
-        c['Data']['FlowSpeed'] = '%g' % round(old * CLOUD_SPEED, 4)
+        c['Data']['FlowSpeed'] = '%g' % round(old * cloud_speed(j), 4)
         said.append('%g -> %s' % (old, c['Data']['FlowSpeed']))
     return j, 'FlowSpeed ' + ', far '.join(said)
 
@@ -148,8 +164,9 @@ def water(db, survey, clues, body, flow, red=False, rough=None, strength=1.0, va
     layer = target(j, top, 'BSMaterial::LayerID', 3)
     mat = target(j, layer, 'BSMaterial::MaterialID')
     ts = target(j, mat, 'BSMaterial::TextureSetID')
-    put(ts, {'Data': {'Value': OCEAN_NORMAL}, 'Index': 0, 'Type': 'BSMaterial::MaterialParamFloat'})
-    what += '; ocean normal 0.02 -> ' + OCEAN_NORMAL
+    if OCEAN_NORMAL is not None:
+        put(ts, {'Data': {'Value': OCEAN_NORMAL}, 'Index': 0, 'Type': 'BSMaterial::MaterialParamFloat'})
+        what += '; ocean normal 0.02 -> ' + OCEAN_NORMAL
     if rough is not None:
         # round 4: the ocean's roughness (texture slot 3's flat value, 0.3 in the game): lower is a
         # tighter, brighter sun glint; higher a broader, softer sheen
@@ -340,6 +357,11 @@ def full_look(db, survey, clues, out):
         if b in ICE_CAPS:
             icecaps.patch(j, b)
             w += '; ice caps'
+        for f in OCEAN_BLENDER_FLAGS.get(b, ()):
+            bl = target(j, j['Objects'][0], 'BSMaterial::BlenderID', 2)
+            put(bl, {'Data': {'Value': 'true'}, 'Index': f, 'Type': 'BSMaterial::ParamBool'})
+        if b in OCEAN_BLENDER_FLAGS:
+            w += '; ocean blender flags %s on' % (OCEAN_BLENDER_FLAGS[b],)
         write(out, 'G', 'HoudiniPlanet_' + b, j)
         report['G ' + b] = w
         try:

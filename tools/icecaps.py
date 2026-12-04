@@ -85,7 +85,8 @@ def one(x):
     return x if x.ndim == 2 else x[..., 0]
 
 
-def build(planet, vanilla, rock, ice, surface_a, out):
+def build(planet, vanilla, rock, ice, surface_a, out, ocean_rough=None):
+    """ocean_rough: also set layer 1's roughness under the oceans (the planet's ocean mask) to this."""
     os.makedirs(out, exist_ok=True)
     shared = os.path.join(vanilla, 'terrainmapsshared')
     cap = cap_mask(read(os.path.join(vanilla, 'biomemasks', planet.lower() + '_color.dds'), 'RGB'))
@@ -98,7 +99,14 @@ def build(planet, vanilla, rock, ice, surface_a, out):
         i = one(read(os.path.join(shared, '%s_%s.dds' % (ice, kind))))
         if kind == 'rough':
             i = i * CAP_ROUGH
-        write(os.path.join(out, '%s_l1_%s.dds' % (planet, kind)), r * (1 - cap) + i * cap, 1)
+        v = r * (1 - cap) + i * cap
+        if kind == 'rough' and ocean_rough is not None:
+            # the ocean mask is 512x1024 (white water): up to the relief's size, soft at the coast
+            from scipy.ndimage import zoom
+            m = one(read(os.path.join(vanilla, 'biomemasks', planet.lower() + '_ocean_mask.dds')))
+            m = np.clip(zoom(m, 4, order=1), 0, 1)[:v.shape[0], :v.shape[1]]
+            v = v * (1 - m) + float(ocean_rough) * m
+        write(os.path.join(out, '%s_l1_%s.dds' % (planet, kind)), v, 1)
     small = down(cap)
     small = down(small)                                   # 2048x4096 -> 512x1024, the masks' size
     write(os.path.join(out, planet + '_l2_mask.dds'), 1 - small, 1)

@@ -49,7 +49,15 @@ Last updated: 0.2.2 (2026-11-30).
   one 1.5x finer).
 - Washakie: in the game it has the very same clouds as Jemison. Now its own pattern, two of the
   game's blended (more clouds: about 14% cover instead of 6%), from near and far.
-- Akila: clouds as before, to compare.
+- Akila: clouds as before (pattern and tiling), to compare.
+- Cloud speed now x3 (was x3.5), on all three. Per pattern possible (Oceanic sparse/dense, Super
+  Rotation): say if one kind looks too fast or slow.
+- Oceans, two ways to make them glossy (a sun glint), one per planet:
+  - Jemison: layer 1's own roughness map is 0.1 under the oceans (the ocean layer's 0.15 too).
+  - Akila: the ocean layer at 0.15, with the ocean blender's flags 1-3 switched on (maybe one is
+    "blend roughness").
+  - Both: ocean ripples back to the game's (0.02); Test C's 0.3 likely made Jemison's oceans look
+    rough. Look from the day side with the sun low over the water.
 - Still open from round 2: how the ice caps look (Jemison, Akila).
 
 ## Before packaging Fancier Planets
