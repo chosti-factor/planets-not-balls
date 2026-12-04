@@ -21,7 +21,7 @@ Everything published is made from the game's own files; nothing from other mods.
 | **Add-on: Surface Detail** | Tiling relief on layers 2-4 of every rocky planet, chosen by planet type and biome | Tested; the most noticeable improvement |
 | **Add-on: colour maps** | Each planet's own colour map, 2x, with its relief and tone baked in and oceans with depth and shallow shelves (`tools/colourmap3.py`, "strong") | Jemison, Akila, Washakie, Callisto built; then every planet with a colour map (about 490) |
 | **Add-on: clouds** | Cloud shells' flow x3.5 | Value chosen (x3.5); to build for every planet with clouds |
-| **Add-on: ocean glint** | The ocean layer's roughness | Testing 0.15 vs 0.45 |
+| **Add-on: ocean glint** | The ocean layer's roughness | Roughness alone shows no glint (0.15 and 0.45 looked the same); finding out why |
 | **Add-on: cloud rim** | Clouds visible to the planet's edge | Needs more tuning (soft look on Akila closest) |
 | **Idea: gas giant bands** | A slowly flowing copy of the bands in the gas giants' cloud-shell stub | Not started |
 | **Idea: haze** | Scattering through the ATMO record or the `[SpaceScattering]` INI values | Testing |
@@ -170,5 +170,5 @@ or bake no relief into the shared maps.
 | F | Colour maps from the High-Resolution Planet Textures mod | Looked good; can't be published (closed permissions) |
 | F2/F3 | Colour maps from the game's own: 2x, relief, ocean depth | Strong chosen; Jemison, Akila, Washakie, Callisto to see in game |
 | G | Jemison, Akila, Washakie, Callisto with everything chosen so far in one mod (relief, clouds x3.5 near and far, soft rim near and far, ocean roughness 0.15 / 0.45) | Round 1: nicer and more realistic; relief a bit strong, most on Akila; oceans better than the game's (glint not compared yet) |
-| G (round 2) | Two ways to calm the relief: Akila at 60% strength everywhere; Jemison at full strength with smooth "valleys" (a new mask, `PlanetDetailMask02`: about a quarter of the ground fades to 20%). Ice caps on both | To test |
+| G (round 2) | Two ways to calm the relief: Akila at 60% strength everywhere; Jemison at full strength with smooth "valleys" (a new mask, `PlanetDetailMask02`: about a quarter of the ground fades to 20%). Ice caps on both | Both reliefs looked good: adopt both, spread across planets for variety. Oceans: no glint on either (roughness 0.15 and 0.45 look the same, matte); Jemison's look rough at some light angles (likely our ripple normal 0.3, up from the game's 0.02) |
 | Haze / edge glow | INI and ATMO multipliers | To test |

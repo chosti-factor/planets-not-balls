@@ -43,6 +43,15 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test G round 2 results (2026-12-03)
+
+- Both calmer reliefs looked good: use both, spread across planets for variety.
+- Oceans looked the same on both planets: matte, no glint. Jemison's look rough from some light
+  angles. Next: back to the game's ripple strength (0.02, ours was 0.3), and find why the
+  ocean's roughness changes nothing (the blender may not pass roughness; or the planet shader
+  ignores it from orbit).
+- Ice caps: not reported yet.
+
 ## Test G round 2: calmer relief, two ways
 
 Round 1: planets look nicer and more realistic; the relief is a bit strong, most on Akila. Oceans

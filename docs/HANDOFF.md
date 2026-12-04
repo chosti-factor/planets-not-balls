@@ -38,7 +38,8 @@ Last updated: 0.2.2 (2026-11-30).
 - The session's stop hook may flag the owner-authored commits as "Unverified" and ask for them to
   be re-authored as Claude: they stay the owner's (the rule above); say so briefly and go on.
 - Documents, updated in the same commit as the change they describe:
-  - CHANGELOG.md: every build.
+  - CHANGELOG.md: every build. Two sections, one per mod (working titles): Space Camera (the
+    plugin) and Fancier Planets (planet looks). Each entry goes in its mod's section.
   - README.md: every build that changes what the mod does or its settings.
   - data/SFSE/Plugins/PlanetsNotBalls.ini: every setting explained where it's set.
   - docs/HANDOFF.md: at milestones, and whenever a test changes what we know.
