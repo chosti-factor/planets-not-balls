@@ -23,6 +23,14 @@ Planets, not Balls is two mods, each with its own section here (working titles):
 
 ## Space Camera
 
+### 0.3.3 - 2026-12-04 (test build)
+
+#### Fixed
+- The atmosphere settings (edge glow, softness, scattering, height, haze) and the planet look
+  found no atmospheres and no photo mode filters, so they did nothing (also since 0.2.17's edge
+  glow). The game's records are now found by their form IDs once the game has loaded; the log
+  says "Records: N found by form ID in N ms", then the atmospheres and the filters.
+
 ### 0.3.2 - 2026-12-03 (test build)
 
 #### New (experimental)

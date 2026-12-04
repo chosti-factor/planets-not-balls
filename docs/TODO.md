@@ -43,6 +43,17 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.3.3: atmospheres and filters found
+
+0.3.2's log: "Atmospheres: 0 form(s)" and "Planet look: 0 photo mode filter(s)": CommonLibSF's
+TESDataHandler formArrays read empty in 1.16.244 (the form types are right: ATMO 173, PMFT 210, as
+the game's own form factories say). So the 0.2.17 edge glow never applied either. 0.3.3 finds them
+by form ID (Forms.cpp).
+- Log: "Records: N found by form ID in N ms" (how long it takes at load), then "Atmosphere
+  ...: ...; height H, haze (Mie) a b c" (12 lines), "Atmospheres: N with height x1 and haze x2",
+  and "Planet look filter 1: '...'" lines.
+- Then the 0.3.1/0.3.2 tests below as planned.
+
 ## Test 0.3.2: atmosphere height and haze
 
 - Test INI: [Experimental] fAtmosphereHaze=2.0 (with fAtmosphereEdgeGlow=2.55 from 0.2.17).

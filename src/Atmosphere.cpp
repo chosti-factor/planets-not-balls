@@ -1,5 +1,6 @@
 #include "Atmosphere.h"
 
+#include "Forms.h"
 #include "Settings.h"
 
 namespace PNB::Atmosphere
@@ -41,18 +42,12 @@ namespace PNB::Atmosphere
 	void Tune()
 	{
 		const auto& s = Settings::Get();
-		auto*       data = RE::TESDataHandler::GetSingleton();
-		if (!data) {
-			REX::WARN("Atmospheres: no data handler");
-			return;
-		}
-		auto& array = data->formArrays[std::to_underlying(RE::FormType::kATMO)].formArray;
+		const auto& array = Forms::OfType(RE::FormType::kATMO);
 		const bool change = s.atmoEdgeCoefficient != 1.0f || s.atmoEdgeExponent != 1.0f || s.atmoScatteringScale != 1.0f;
 		const bool changeHaze = s.atmoHeight != 1.0f || s.atmoHaze != 1.0f;
 		int        hazeChanged = 0;
 		int   total = 0, plausible = 0, changed = 0, logged = 0;
-		for (auto& ptr : array) {
-			auto* form = ptr.get();
+		for (auto* form : array) {
 			if (!form) {
 				continue;
 			}

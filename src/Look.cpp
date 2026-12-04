@@ -1,5 +1,6 @@
 #include "Look.h"
 
+#include "Forms.h"
 #include "Settings.h"
 
 namespace PNB::Look
@@ -92,12 +93,7 @@ namespace PNB::Look
 	void Collect()
 	{
 		g_filters.clear();
-		auto* data = RE::TESDataHandler::GetSingleton();
-		if (!data) {
-			return;
-		}
-		for (auto& ptr : data->formArrays[std::to_underlying(RE::FormType::kPMFT)].formArray) {
-			auto* form = ptr.get();
+		for (auto* form : Forms::OfType(RE::FormType::kPMFT)) {
 			if (!form) {
 				continue;
 			}

@@ -3,7 +3,7 @@ set_xmakever("3.0.0")
 includes("lib/commonlibsf")
 
 set_project("PlanetsNotBalls")
-set_version("0.3.2")
+set_version("0.3.3")
 set_license("GPL-3.0-or-later")
 set_arch("x64")
 set_languages("c++23")
