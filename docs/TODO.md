@@ -50,6 +50,17 @@ realistic. Ice caps on Jemison and Akila look like a messy palette-knife paintin
 difference seen, hard to tell under the clouds. Titan/Venus haze looked like a halo (perhaps the
 planets' own shading at the rim).
 
+## Test 0.3.5 results (2026-12-04)
+
+- Planet look works (the docking blur fades in on planets; grav jumps fine). But an image-space
+  modifier is screen-wide: it blurs the ship too. Idea: a depth-of-field modifier focused near
+  (the ship sharp, the far planet blurred), its focus set live as CCC SF does.
+- Akila still milky white (less): 0.3.5's raw dump shows every atmosphere field was 8 bytes early,
+  so "edge glow x6.05" was scattering scale x6.05 and "softness x1.5" the aerosol phase function
+  (0.76 -> 1.14). Fixed in 0.3.6. Ice caps not judged (too white).
+- Clouds and rim strength: happy; polish later. The blue at the outer edge of Akila's clouds is
+  the haze band (gradient in the right direction).
+
 ## Test G round 4 results (2026-12-04)
 
 - Ice caps much better (the colour maps baked from the cap relief). Not said yet which of the two

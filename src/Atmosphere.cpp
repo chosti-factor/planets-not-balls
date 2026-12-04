@@ -7,16 +7,18 @@ namespace PNB::Atmosphere
 {
 	namespace
 	{
+		// BGSAtmosphere::AtmosphereSettings at +0x38: pParent (+0x00, 8 bytes), then ScatteringSettings
+		// (+0x08, 0x60 bytes). 0.3.6: every field below was 8 bytes too early before (confirmed by 0.3.5's
+		// raw dump: +0x08 = 120000, the height; +0x10 = 2.545e25, molecules per unit volume), so the
+		// "edge" multipliers changed the aerosol phase function and the scattering scale instead.
 		constexpr std::ptrdiff_t kSettings = 0x38;
-		// 0.3.5, from the record's own field list (exported with xEdit): ScatteringSettings starts with
-		// Height, a UInt32 in metres (120000 for Akila's); Mie (+0x38) holds AerosolDensity (+0x00, float),
-		// AerosolAbsorbtion (+0x04) and MieCoef (+0x08, XMFLOAT4)
-		constexpr std::ptrdiff_t kHeight = kSettings + 0x00;
-		constexpr std::ptrdiff_t kAerosolDensity = kSettings + 0x38;
-		constexpr std::ptrdiff_t kMieCoef = kSettings + 0x38 + 0x08;
-		constexpr std::ptrdiff_t kScatteringScale = kSettings + 0x54;
-		constexpr std::ptrdiff_t kEdgeExponent = kSettings + 0x58;
-		constexpr std::ptrdiff_t kEdgeCoefficient = kSettings + 0x5C;
+		constexpr std::ptrdiff_t kScattering = kSettings + 0x08;
+		constexpr std::ptrdiff_t kHeight = kScattering + 0x00;           // UInt32, metres
+		constexpr std::ptrdiff_t kAerosolDensity = kScattering + 0x38;   // Mie +0x00
+		constexpr std::ptrdiff_t kMieCoef = kScattering + 0x38 + 0x08;   // Mie +0x08, XMFLOAT4
+		constexpr std::ptrdiff_t kScatteringScale = kScattering + 0x54;
+		constexpr std::ptrdiff_t kEdgeExponent = kScattering + 0x58;
+		constexpr std::ptrdiff_t kEdgeCoefficient = kScattering + 0x5C;
 
 		bool Read(const void* a_at, float& a_out)
 		{
@@ -91,7 +93,7 @@ namespace PNB::Atmosphere
 			if (logged == 0) {
 				// 0.3.4: the settings block raw, to place Height and Mie (0.3.3 read them as "?")
 				std::string raw;
-				for (std::ptrdiff_t o = 0; o < 0x60; o += 4) {
+				for (std::ptrdiff_t o = 0; o < 0x70; o += 4) {
 					std::uint32_t u = 0;
 					float         f = 0.0f;
 					Read(base + kSettings + o, f);

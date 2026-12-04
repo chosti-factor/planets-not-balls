@@ -23,6 +23,15 @@ Planets, not Balls is two mods, each with its own section here (working titles):
 
 ## Space Camera
 
+### 0.3.6 - 2026-12-04 (test build)
+
+#### Fixed
+- The atmosphere settings changed the wrong values since 0.3.3 (8 bytes off): the edge glow
+  multiplied the atmospheres' scattering strength and the edge softness their aerosol phase
+  function. That turned Akila (and other thick atmospheres) milky white. Now the edge glow,
+  softness, scattering, height and haze each change their own value; the log shows them per
+  atmosphere ("height 120000 m, aerosol density 3, ...").
+
 ### 0.3.5 - 2026-12-04 (test build)
 
 #### New (experimental)
