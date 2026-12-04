@@ -124,6 +124,9 @@ their files for these planets). Disable Test D and Test F; keep Test F2 on.
 
 ## Test 0.3.0: the new settings layout
 
+Result (2026-12-03): the approach camera works (ships, stations, planets in the 30-degree cone),
+and hails ease to the game's framing. Still to check: the F1 pages and moved values, cruise mode.
+
 1. Log at start: "Your _user.ini: [Approach] fZoom=6.06 moved to its 0.3.0 place(s)" (and the
    others), then "approach: on; ships on within 9 deg, ... close-up zoom x6.06 planets x5.00; ...".
 2. F1: pages General, Flight, Cruise, Situations, Ship cinematics, Controls, Experimental, Debug;
