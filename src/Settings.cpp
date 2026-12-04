@@ -262,6 +262,12 @@ namespace PNB
 		ReadInto(L"PlanetLook", L"fFilter", lookFilter, 1.0f, 200.0f);
 		ReadInto(L"PlanetLook", L"fStrength", lookStrength, 0.0f, 2.0f);
 		ReadInto(L"PlanetLook", L"fFadeSeconds", lookFadeSeconds, 0.0f, 10.0f);
+		if (auto v = Read(L"PlanetLook", L"sModifiers")) {
+			lookModifiers.clear();
+			for (wchar_t c : *v) {
+				lookModifiers.push_back(c < 0x80 ? static_cast<char>(c) : '?');
+			}
+		}
 
 		auto readList = [&](const wchar_t* a_section, std::vector<std::string>& a_out) {
 			a_out.clear();

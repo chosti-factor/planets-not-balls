@@ -90,9 +90,48 @@ namespace PNB::Look
 		}
 	}
 
+	namespace
+	{
+		// [PlanetLook] sModifiers: "0012AB34, SomeEditorID, ..." -> image-space modifiers
+		void AddChosen()
+		{
+			const std::string list = Settings::Get().lookModifiers;
+			std::size_t       at = 0;
+			while (at <= list.size()) {
+				auto end = list.find(',', at);
+				if (end == std::string::npos) {
+					end = list.size();
+				}
+				std::string item = list.substr(at, end - at);
+				at = end + 1;
+				item.erase(0, item.find_first_not_of(" \t"));
+				item.erase(item.find_last_not_of(" \t") + 1);
+				if (item.empty()) {
+					continue;
+				}
+				RE::TESForm* form = nullptr;
+				char*        stop = nullptr;
+				const auto   id = std::strtoul(item.c_str(), &stop, 16);
+				if (stop && *stop == '\0' && item.size() <= 8) {
+					form = RE::TESForm::LookupByID(static_cast<std::uint32_t>(id));
+				}
+				if (!form) {
+					form = RE::TESForm::LookupByEditorID(RE::BSFixedString(item.c_str()));
+				}
+				if (!form || form->GetFormType() != RE::FormType::kIMAD) {
+					REX::WARN("Planet look: '{}' in sModifiers is not an image-space modifier (IMAD); left out", item);
+					continue;
+				}
+				g_filters.push_back({ form, item });
+				REX::INFO("Planet look filter {}: '{}' ({:08X}, from sModifiers)", g_filters.size(), item, form->GetFormID());
+			}
+		}
+	}
+
 	void Collect()
 	{
 		g_filters.clear();
+		AddChosen();
 		const auto& features = Forms::OfType(RE::FormType::kPMFT);
 		REX::INFO("Planet look: {} photo mode feature record(s)", features.size());
 		int dumped = 0;

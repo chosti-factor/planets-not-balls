@@ -116,6 +116,9 @@ namespace PNB
 		float lookFilter{ 1.0f };    // the filter's number in the log's list (1 = the first)
 		float lookStrength{ 1.0f };  // its strength at the full close-up
 		float lookFadeSeconds{ 1.5f };
+		// 0.3.5: image-space modifiers of your own choice, by form ID or editor ID ("0012AB34, SomeIMOD");
+		// listed first, before the photo mode filters
+		std::string lookModifiers;
 		float setFovExtra{ 1.0f };  // 0.2.15: an extra zoom on the set-FOV way, to try things out
 
 		bool logSettings{ true };

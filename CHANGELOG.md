@@ -23,6 +23,12 @@ Planets, not Balls is two mods, each with its own section here (working titles):
 
 ## Space Camera
 
+### 0.3.5 - 2026-12-04 (test build)
+
+#### New (experimental)
+- Planet look: any image-space modifier can be used, by its form ID or editor ID as the console's
+  imod takes them ([PlanetLook] sModifiers, comma-separated). They come first in the filter list.
+
 ### 0.3.4 - 2026-12-04 (test build)
 
 #### Fixed
