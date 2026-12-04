@@ -23,6 +23,17 @@ Planets, not Balls is two mods, each with its own section here (working titles):
 
 ## Space Camera
 
+### 0.3.4 - 2026-12-04 (test build)
+
+#### Fixed
+- Atmosphere height and haze are no longer changed: in 0.3.3 they were read in the wrong place of
+  the atmosphere records (the log showed "?"), and 2 records had a wrong value multiplied. The
+  edge glow, softness and scattering do apply (599 atmospheres).
+
+#### Diagnostic
+- The log shows one atmosphere's settings raw, and the photo mode feature records raw, to find
+  where the haze and the filters' image-space modifiers really are (0.3.3 found 0 filters).
+
 ### 0.3.3 - 2026-12-04 (test build)
 
 #### Fixed

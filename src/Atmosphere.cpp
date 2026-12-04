@@ -64,13 +64,25 @@ namespace PNB::Atmosphere
 			float mie[3]{};
 			const bool hazeOk = Read(base + kHeight, height) && Read(base + kMieCoef, mie[0]) && Read(base + kMieCoef + 4, mie[1]) &&
 			                    Read(base + kMieCoef + 8, mie[2]) && Plausible(height) && Plausible(mie[0]) && Plausible(mie[1]) && Plausible(mie[2]);
+			if (logged == 0) {
+				// 0.3.4: the settings block raw, to place Height and Mie (0.3.3 read them as "?")
+				std::string raw;
+				for (std::ptrdiff_t o = 0; o < 0x60; o += 4) {
+					std::uint32_t u = 0;
+					float         f = 0.0f;
+					Read(base + kSettings + o, f);
+					std::memcpy(&u, &f, 4);
+					raw += std::format(" +{:02X}={:08X}({:g})", o, u, f);
+				}
+				REX::INFO("Atmosphere {:08X} settings raw:{}", form->GetFormID(), raw);
+			}
 			if (logged < 12) {
 				++logged;
 				REX::INFO("Atmosphere {:08X} '{}': scattering scale {:g}, edge exponent {:g}, edge coefficient {:g}; height {}, haze (Mie) {}", form->GetFormID(),
 					id ? id : "", scale, exponent, coefficient, hazeOk ? std::format("{:g}", height) : "?",
 					hazeOk ? std::format("{:g} {:g} {:g}", mie[0], mie[1], mie[2]) : "?");
 			}
-			if (changeHaze && hazeOk) {
+			if (changeHaze && hazeOk && false) {  // 0.3.4: off until the raw dump confirms where Height and Mie are
 				Write(base + kHeight, height * s.atmoHeight);
 				for (int i = 0; i < 3; ++i) {
 					Write(base + kMieCoef + 4 * i, mie[i] * s.atmoHaze);
@@ -89,7 +101,8 @@ namespace PNB::Atmosphere
 						 s.atmoEdgeExponent, s.atmoEdgeCoefficient) :
 					 "; left as they are ([Experimental] fAtmosphere... at 1)");
 		if (changeHaze) {
-			REX::INFO("Atmospheres: {} with height x{:g} and haze x{:g}", hazeChanged, s.atmoHeight, s.atmoHaze);
+			REX::INFO("Atmospheres: height x{:g} and haze x{:g} not applied in this test build (their place in the record isn't confirmed yet){}", s.atmoHeight,
+				s.atmoHaze, hazeChanged ? "" : "");
 		}
 	}
 }

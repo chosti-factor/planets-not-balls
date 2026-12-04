@@ -93,9 +93,28 @@ namespace PNB::Look
 	void Collect()
 	{
 		g_filters.clear();
-		for (auto* form : Forms::OfType(RE::FormType::kPMFT)) {
+		const auto& features = Forms::OfType(RE::FormType::kPMFT);
+		REX::INFO("Planet look: {} photo mode feature record(s)", features.size());
+		int dumped = 0;
+		for (auto* form : features) {
 			if (!form) {
 				continue;
+			}
+			if (dumped < 6) {
+				// 0.3.4: the record raw, to place its image-space modifier (0.3.3 found none at +0x50)
+				++dumped;
+				std::string raw;
+				for (std::ptrdiff_t o = 0x30; o < 0x90; o += 8) {
+					std::uint64_t q = 0;
+					Read(reinterpret_cast<std::uint8_t*>(form) + o, &q, sizeof(q));
+					auto* f = q > 0x10000 && q < 0x7FFFFFFFFFFF && (q & 7) == 0 ? reinterpret_cast<std::uint8_t*>(q) : nullptr;
+					std::uint32_t id = 0;
+					std::uint8_t  type = 0;
+					const bool    isForm = f && Read(f + 0x28, &id, 4) && Read(f + 0x2E, &type, 1) && RE::TESForm::LookupByID(id) == reinterpret_cast<RE::TESForm*>(f);
+					raw += isForm ? std::format(" +{:02X}=form {:08X} type {}", o, id, type) : std::format(" +{:02X}={:016X}", o, q);
+				}
+				const char* eid = form->GetFormEditorID();
+				REX::INFO("Photo mode feature {:08X} '{}':{}", form->GetFormID(), eid ? eid : "", raw);
 			}
 			auto*          base = reinterpret_cast<std::uint8_t*>(form);
 			std::uintptr_t imadPtr = 0;
