@@ -1,5 +1,7 @@
 #include "ShipCamera.h"
 
+#include "Look.h"
+
 #include "Hud.h"
 
 // How it works
@@ -2021,6 +2023,9 @@ namespace PNB::ShipCamera
 				if (!g_approachText.empty()) {
 					lines.push_back("Approach: " + g_approachText);
 				}
+				if (const auto look = Look::Status(); !look.empty()) {
+					lines.push_back("Planet look: " + look);
+				}
 			}
 			Hud::SetStatus(stay ? lines : std::vector<std::string>{});
 
@@ -2309,6 +2314,16 @@ namespace PNB::ShipCamera
 				tick = 0;
 				ScanApproach(player->GetSpaceship(), shipRoot, root, s.enabled);
 			}
+		}
+
+		// 0.4.0, experimental: the planet look (a photo mode filter) follows the planet approach.
+		{
+			static auto lastLook = now;
+			const float seconds = std::clamp(std::chrono::duration<float>(now - lastLook).count(), 0.0f, 0.25f);
+			lastLook = now;
+			const bool planet = shipViewRunning && !g_inCombat.load(std::memory_order_relaxed) && !g_inHail.load(std::memory_order_relaxed) &&
+			                    g_approachKind.load(std::memory_order_relaxed) == static_cast<int>(ApproachKind::kPlanet);
+			Look::Frame(planet ? g_approachT.load(std::memory_order_relaxed) : 0.0f, seconds);
 		}
 
 		// In combat: the game's own check (Actor::IsInCombat is vtable +0xB58 in 1.16.244, not where

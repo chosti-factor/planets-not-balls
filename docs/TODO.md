@@ -43,6 +43,16 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test 0.3.1: planet look (photo mode filters)
+
+- The log, at game load: "Planet look filter N: '<name>' (type 2, modifier ...)" for each photo
+  mode filter, then "Planet look: N photo mode filter(s)".
+- F1 > Experimental > Planet look (on in the test INI): fly toward a planet or moon. The filter
+  fades in with the approach ("Planet look: <name> (N) xx%" on screen), and out as you turn away.
+  Log: "Planet look: '<name>' (...) on" / "Planet look: off".
+- Try several filters (Filter slider) and strengths; say which ones suit (haze, blur, bloom).
+- Crash check: load a save while it's on, grav jump with it on.
+
 ## Test G round 3: clouds
 
 - Jemison: fluffier clouds (the large tiling layer is the game's "large fluffy dense"; the small

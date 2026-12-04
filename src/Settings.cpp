@@ -256,6 +256,10 @@ namespace PNB
 		ReadInto(L"Experimental", L"fAtmosphereEdgeGlow", atmoEdgeCoefficient, 0.0f, 20.0f);
 		ReadInto(L"Experimental", L"fAtmosphereEdgeSoftness", atmoEdgeExponent, 0.1f, 10.0f);
 		ReadInto(L"Experimental", L"fAtmosphereScattering", atmoScatteringScale, 0.0f, 10.0f);
+		ReadInto(L"PlanetLook", L"bEnabled", lookEnabled);
+		ReadInto(L"PlanetLook", L"fFilter", lookFilter, 1.0f, 200.0f);
+		ReadInto(L"PlanetLook", L"fStrength", lookStrength, 0.0f, 2.0f);
+		ReadInto(L"PlanetLook", L"fFadeSeconds", lookFadeSeconds, 0.0f, 10.0f);
 
 		auto readList = [&](const wchar_t* a_section, std::vector<std::string>& a_out) {
 			a_out.clear();

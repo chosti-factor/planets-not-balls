@@ -1,4 +1,5 @@
 #include "Atmosphere.h"
+#include "Look.h"
 #include "Menu.h"
 #include "Settings.h"
 #include "ShipCamera.h"
@@ -73,6 +74,7 @@ SFSE_PLUGIN_LOAD(const SFSE::LoadInterface* a_sfse)
 					PNB::ShipCamera::LogGameSettings();
 				}
 				PNB::Atmosphere::Tune();
+				PNB::Look::Collect();
 			}
 		});
 	}

@@ -23,6 +23,14 @@ Planets, not Balls is two mods, each with its own section here (working titles):
 
 ## Space Camera
 
+### 0.3.1 - 2026-12-03 (test build)
+
+#### New (experimental)
+- Planet look: one of the game's photo mode filters fades in as you near a planet or moon, its
+  strength following how close you are, and fades out as you turn or fly away (F1 >
+  Experimental > Planet look; off by default). The log lists the filters by number when the
+  game loads ("Planet look filter 1: ..."), and the one in use shows on screen with its strength.
+
 ### 0.3.0 - 2026-12-03 (test build)
 
 The approach camera works: ships, stations, planets and moons, from the ship HUD's own targets.

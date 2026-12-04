@@ -108,6 +108,12 @@ namespace PNB
 		float atmoEdgeCoefficient{ 1.0f };  // 0.2.17: the Atmosphere forms' glow around planets' edges, strength
 		float atmoEdgeExponent{ 1.0f };     //         and softness (higher: softer)
 		float atmoScatteringScale{ 1.0f };  //         and scattering strength
+		// 0.4.0, experimental: one of the game's photo mode filters (image-space modifiers) fades in
+		// as you near a planet or moon, with the planet approach
+		bool  lookEnabled{ false };
+		float lookFilter{ 1.0f };    // the filter's number in the log's list (1 = the first)
+		float lookStrength{ 1.0f };  // its strength at the full close-up
+		float lookFadeSeconds{ 1.5f };
 		float setFovExtra{ 1.0f };  // 0.2.15: an extra zoom on the set-FOV way, to try things out
 
 		bool logSettings{ true };
