@@ -61,8 +61,9 @@ planets' own shading at the rim).
   ocean layer 0.1. Also ice caps (smooth) and its colour map.
 - Cloud shells fading out toward the edge (all cloud layers, 50 to 85 degrees, to nothing):
   Jemison and Washakie. Looking straight down they should look as before.
-- Haze, other kind: Akila, patchy (the game's wispy dense clouds as its texture, broad), pale
-  blue, starting at 20 degrees and 70% at the edge.
+- Haze, other kind: Akila, like the reference photo (a thin blue band hugging the horizon, clear
+  over most of the disc): smooth and even, blue, starting at 62 degrees, 90% at 88. Akila's clouds
+  fade out toward the edge too (as Jemison's and Washakie's). Patchy was not wanted.
 
 ## Test 0.3.3: atmospheres and filters found
 

@@ -147,6 +147,8 @@ entry per layer in each falloff list). `cloudpattern.haze` turns layer 3 into a 
 (`blank_white` colour and opacity, the material's colour as tint and strength), its blender mask
 white so it covers the whole shell, and its falloff clear at 0 degrees to opaque at 88: the
 gradient of an atmosphere seen from space, with no new mesh. Costs layer 3's small tiling clouds.
+The look wanted (2026-12-04, a reference photo of Earth's limb): smooth, not patchy; a thin blue
+band right at the horizon, clear over most of the disc, brightest where the sun is near.
 
 ## Relief looks per planet
 
