@@ -188,6 +188,19 @@ looks wrong on the others. The F2 test's `alpha marae i` map has Callisto's reli
 Callisto. For the add-on: either give each planet its own copy (its material points to a new file)
 or bake no relief into the shared maps.
 
+### The game's real atmosphere (found 2026-12-03)
+
+Planets' atmospheres seen from space are raymarched by the renderer from their ATMO record
+(`[Display] bRenderDistantAtmospheres`, `uDistantAtmosphereRaymarchSteps`,
+`uDistantAtmosphereDensitySize`...), so they hug the planet at the atmosphere's own height, unlike
+the cloud shell, which sits at a fixed height (a haze on the shell risks reading as a halo).
+ScatteringSettings (ATMO +0x38), from the game's field list: Height +0x00, UseCustomCoefficients
++0x04, Rayleigh +0x08 (RefractiveIndexOfAir, DepolarizationFactor, UseOzoneAbsorptionApproximation,
+OzoneAbsorptionCoef +0x10, RayleighCoef +0x20), Mie +0x38 (AerosolAbsorbtion, MieCoef +0x08),
+AerosolPhaseFunction +0x50, ScatteringScale +0x54, EdgeEffectExponent +0x58, EdgeEffectCoefficient
++0x5C. 0.3.2 logs Height and MieCoef and can multiply them ([Experimental] fAtmosphereHeight,
+fAtmosphereHaze): the native way to a hazier atmosphere at the right height.
+
 ## Tools
 
 | Script | What it does |
