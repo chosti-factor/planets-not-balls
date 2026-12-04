@@ -121,6 +121,21 @@ From the Creation Kit wiki's "Atmosphere" page, and the game's own field list (S
   ...). Changing them while flying did nothing (read at start); doubled in StarfieldCustom.ini for a
   test (not yet seen). fAerosolDensityScale changes the stars, not the planets (user's own test).
 
+## Polar caps
+
+On many planets (Jemison, Akila) the white caps exist only in the colour map: all four layers cover
+the whole planet, so the caps have rock relief and rock roughness. `tools/icecaps.py` finds the caps
+in the colour map (bright, nearly grey, at the hemispheres' centres) and, from the game's own files:
+- gives layer 1 the planet's own copy of its relief, roughness and AO: the rock set outside the caps,
+  the game's `ice_02_thermal` set inside, its roughness x0.75 (about 0.38; the game's ice sets are
+  only a little smoother than its rock, 0.52-0.58 against 0.62-0.70). The far version (LOD 2) reads
+  layer 1's texture set, so the caps look the same from far away;
+- cuts the caps out of layers 2 and 3's blend masks (layer 2's was the game's `blank_white`), so the
+  tiling rock relief stops at the ice.
+Files: `Data/Textures/PlanetsNotBalls/Planets/<Planet>_l1_{normal,rough,ao}.dds`, `_l2_mask.dds`,
+`_l3_mask.dds`. Formats as the game's: BC5 SNORM normals (DXGI 84), BC4 UNORM roughness, AO and
+masks (DXGI 80).
+
 ## Colour maps shared by several planets
 
 A few colour maps are used by more than one planet, and the planets have different relief:
@@ -155,5 +170,5 @@ or bake no relief into the shared maps.
 | F | Colour maps from the High-Resolution Planet Textures mod | Looked good; can't be published (closed permissions) |
 | F2/F3 | Colour maps from the game's own: 2x, relief, ocean depth | Strong chosen; Jemison, Akila, Washakie, Callisto to see in game |
 | G | Jemison, Akila, Washakie, Callisto with everything chosen so far in one mod (relief, clouds x3.5 near and far, soft rim near and far, ocean roughness 0.15 / 0.45) | Round 1: nicer and more realistic; relief a bit strong, most on Akila; oceans better than the game's (glint not compared yet) |
-| G (round 2) | Two ways to calm the relief: Akila at 60% strength everywhere; Jemison at full strength with smooth "valleys" (a new mask, `PlanetDetailMask02`: about a quarter of the ground fades to 20%) | To test |
+| G (round 2) | Two ways to calm the relief: Akila at 60% strength everywhere; Jemison at full strength with smooth "valleys" (a new mask, `PlanetDetailMask02`: about a quarter of the ground fades to 20%). Ice caps on both | To test |
 | Haze / edge glow | INI and ATMO multipliers | To test |

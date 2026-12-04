@@ -12,7 +12,7 @@
 # Usage: python3 planetlook.py <materialsbeta.cdb> <survey.json> <out dir>
 import json, os, struct, subprocess, sys
 import numpy as np
-import matjson, planetdetail, detailnormal
+import matjson, planetdetail, detailnormal, icecaps
 
 FOLDER = 'MATERIALS\\Layered\\LayeredMaterials\\HoudiniPlanets\\%s.mat'
 MODS = {
@@ -33,6 +33,9 @@ RELIEF_STRENGTH = {'Akila': 0.6}
 # ...and the other way to calm it: the same strength, with smooth "valleys" where the relief fades
 # out (about a quarter of the ground). Jemison has the same game settings as Akila (0.6 / 0.25).
 VALLEYS = {'Jemison'}
+# Polar caps as ice (icecaps.py makes the textures): layer 1 gets ice relief and roughness on the
+# caps, and layers 2-3 (our rock relief) stop at the caps
+ICE_CAPS = {'Jemison', 'Akila'}
 CLOUD_SPEED = 3.5   # round 1: x4 a bit fast; round 2: x2.5 too slow
 OCEAN_NORMAL = '0.3'
 GAS_FLOWMAP = 'Data/Textures/Planets/HoudiniPlanets/AtmosphereMaps/Oceanic_02_Dense_FrameA_global_flow_normal.dds'
@@ -330,6 +333,9 @@ def full_look(db, survey, clues, out):
             j, w = water(db, survey, clues, b, False, False, rough, k, b in VALLEYS)
         else:
             j, w = planet_with_detail(db, survey, clues, b, k, b in VALLEYS)
+        if b in ICE_CAPS:
+            icecaps.patch(j, b)
+            w += '; ice caps'
         write(out, 'G', 'HoudiniPlanet_' + b, j)
         report['G ' + b] = w
         try:

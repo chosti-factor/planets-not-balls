@@ -50,6 +50,8 @@ looked better than the game's (the glint comparison wasn't watched).
 - Akila: the relief at 60% everywhere (layer 2 0.6 -> 0.36, layer 3 0.25 -> 0.15).
 - Jemison (same game settings as Akila): full strength, with smooth "valleys" where the relief
   fades out (`PlanetDetailMask02_mask.dds`, about a quarter of the ground at 20%).
+- Polar caps as ice on Jemison and Akila: smoother and glossier than the land around them, no
+  rock relief on them, from near and from far.
 - Pick one way (or both) for the add-on. Also compare the ocean glint: Jemison 0.15, Akila 0.45.
 
 ## Test G: the colour map planets with the full look
