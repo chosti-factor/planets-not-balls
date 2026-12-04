@@ -118,7 +118,7 @@ version of the shell has one layer, so from very far the haze isn't there.
     rough. Look from the day side with the sun low over the water.
 - Still open from round 2: how the ice caps look (Jemison, Akila).
 
-## Before packaging Fancier Planets
+## Before packaging Real Worlds
 
 - Rebuild the Surface Detail textures with build_planet_detail.py: the 2K/4K build folders in the
   workspace are older than the irregular crater_sparse relief (they still have round craters).

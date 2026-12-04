@@ -3,10 +3,10 @@
 Planets, not Balls is two mods, each with its own section here (working titles):
 - **Space Camera**: the SFSE plugin, the ship camera (planets' size next to your ship, the
   approach camera, cruise, situations, cinematics).
-- **Fancier Planets**: planet looks, from the game's own files (surface relief, colour maps,
+- **Real Worlds**: planet looks, from the game's own files (surface relief, colour maps,
   clouds, ice caps, oceans).
 
-## Fancier Planets
+## Real Worlds
 
 ### Not released yet (tests)
 
