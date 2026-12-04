@@ -78,3 +78,44 @@ def fluffy(j, large='CloudsLargeFluffyDense01', small_scale=1.5):
 
 if __name__ == '__main__':
     print(build(*sys.argv[1:6]))
+
+
+BLANK = 'Data/Textures/Planets/HoudiniPlanets/BakedMaps/blank_white.DDS'
+
+
+def haze(j, colour, opacity='0.6'):
+    """Test: the cloud shell's third layer becomes a haze, an even tint over the whole shell that is
+    clear where you look straight down and thickens toward the planet's edge (the shell's edge
+    falloff, now on for that layer too): an atmosphere seen from space. The small tiling clouds
+    of that layer give way to it."""
+    objs = {o.get('ID'): o for o in j['Objects']}
+
+    def comp(o, cls, index=0):
+        return next((c for c in o.get('Components', []) if c['Type'] == cls and c['Index'] == index), None)
+
+    def target(o, cls, index=0):
+        c = comp(o, cls, index)
+        return objs.get(c['Data']['ID']) if c and c['Data'].get('ID') else None
+
+    top = j['Objects'][0]
+    l3 = target(top, 'BSMaterial::LayerID', 2)
+    mat = target(l3, 'BSMaterial::MaterialID')
+    ts = target(mat, 'BSMaterial::TextureSetID')
+    def file(o, slot, name):
+        # a planet's own value, or one it inherits from the template: set it here either way
+        o['Components'] = [c for c in o.get('Components', []) if not (c['Type'] == 'BSMaterial::MRTextureFile' and c['Index'] == slot)]
+        o['Components'].append({'Data': {'FileName': name}, 'Index': slot, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2})
+
+    for slot in (0, 2):
+        file(ts, slot, BLANK)
+    r, g, b = colour
+    mat['Components'] = [c for c in mat.get('Components', []) if c['Type'] != 'BSMaterial::Color']
+    mat['Components'].append({'Data': {'Value': {'Data': {'x': r, 'y': g, 'z': b, 'w': opacity}, 'Type': 'XMFLOAT4'}}, 'Index': 0, 'Type': 'BSMaterial::Color'})
+    # everywhere, not only where the cloud pattern has depth
+    file(target(top, 'BSMaterial::BlenderID', 1), 0, BLANK)
+    f = comp(top, 'BSMaterial::LayeredEdgeFalloffComponent')['Data']
+    f['ActiveLayersMask'] = str(int(f.get('ActiveLayersMask', '1')) | 4)
+    for k, v in (('FalloffStartAngles', '0'), ('FalloffStopAngles', '88'), ('FalloffStartOpacities', '0'), ('FalloffStopOpacities', '1')):
+        lst = f.setdefault(k, {'Data': ['0', '0', '0'], 'ElementType': 'float', 'Type': '<collection>'})
+        lst['Data'][2] = v
+    return j

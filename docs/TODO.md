@@ -43,6 +43,14 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test G round 3: haze shells (Titan, Venus)
+
+The cloud shell is already a collision-free sphere a little above the planet. On Titan (orange)
+and Venus (pale yellow) its third layer is now a haze: an even tint, clear looking straight down,
+thickening toward the planet's edge. Clouds x3 and the rim as in Test B. Only near: the far
+version of the shell has one layer, so from very far the haze isn't there.
+- Does it read as an atmosphere, or as a coloured ring too high above the ground?
+
 ## Test 0.3.1: planet look (photo mode filters)
 
 - The log, at game load: "Planet look filter N: '<name>' (type 2, modifier ...)" for each photo

@@ -140,6 +140,14 @@ Ways to more variety: a planet's own pattern blended from two of the game's
 coverage; no seams since both are whole-planet maps); other tiling layers or finer repeats
 (`cloudpattern.fluffy`); new patterns of our own (not started).
 
+### Haze shell (test)
+
+The cloud shell's own edge falloff works per layer (`ActiveLayersMask`, bit per layer, and one
+entry per layer in each falloff list). `cloudpattern.haze` turns layer 3 into a flat tint
+(`blank_white` colour and opacity, the material's colour as tint and strength), its blender mask
+white so it covers the whole shell, and its falloff clear at 0 degrees to opaque at 88: the
+gradient of an atmosphere seen from space, with no new mesh. Costs layer 3's small tiling clouds.
+
 ## Relief looks per planet
 
 All three relief looks tested in Test G are kept: **full** (the game's own normal strengths),
