@@ -108,6 +108,8 @@ namespace PNB
 		float atmoEdgeCoefficient{ 1.0f };  // 0.2.17: the Atmosphere forms' glow around planets' edges, strength
 		float atmoEdgeExponent{ 1.0f };     //         and softness (higher: softer)
 		float atmoScatteringScale{ 1.0f };  //         and scattering strength
+		float atmoHeight{ 1.0f };  // 0.3.2: the atmospheres' height
+		float atmoHaze{ 1.0f };    // 0.3.2: and their haze (Mie, aerosols)
 		// 0.4.0, experimental: one of the game's photo mode filters (image-space modifiers) fades in
 		// as you near a planet or moon, with the planet approach
 		bool  lookEnabled{ false };

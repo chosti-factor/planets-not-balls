@@ -164,6 +164,10 @@ namespace PNB::Menu
 				"Multiplies the Edge Effect Exponent (higher: softer). Takes effect the next time the game starts." },
 			{ "Experimental", "Atmospheres (set when the game loads)", "Experimental", "fAtmosphereScattering", "Scattering strength", Kind::kFloat, 0.0f, 10.0f, "x%.2f",
 				"Multiplies the Atmosphere forms' Scattering Scale. Takes effect the next time the game starts." },
+			{ "Experimental", "Atmospheres (set when the game loads)", "Experimental", "fAtmosphereHeight", "Atmosphere height", Kind::kFloat, 0.1f, 10.0f, "x%.2f",
+				"How high the game's real atmosphere reaches above planets (its own value, logged at load). Needs a restart." },
+			{ "Experimental", "Atmospheres (set when the game loads)", "Experimental", "fAtmosphereHaze", "Haze", Kind::kFloat, 0.0f, 20.0f, "x%.2f",
+				"The atmospheres' aerosol haze (Mie scattering): hazier air that stays at the atmosphere's own height. Needs a restart." },
 
 			// ---- Debug ----
 			{ "Debug", "Log", "Debug", "bShowMessages", "On-screen messages", Kind::kBool, 0, 1, nullptr,

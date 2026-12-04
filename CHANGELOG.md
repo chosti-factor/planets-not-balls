@@ -23,6 +23,14 @@ Planets, not Balls is two mods, each with its own section here (working titles):
 
 ## Space Camera
 
+### 0.3.2 - 2026-12-03 (test build)
+
+#### New (experimental)
+- Atmosphere height and haze (F1 > Experimental > Atmospheres): multiply the game's real
+  atmospheres' height and their aerosol haze (Mie scattering) when the game loads. The haze stays
+  at the atmosphere's own height around the planet. The log lists each atmosphere's height and
+  haze values.
+
 ### 0.3.1 - 2026-12-03 (test build)
 
 #### New (experimental)

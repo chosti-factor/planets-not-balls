@@ -7,6 +7,10 @@ namespace PNB::Atmosphere
 	namespace
 	{
 		constexpr std::ptrdiff_t kSettings = 0x38;
+		// 0.3.2: ScatteringSettings also starts with Height (+0x00), and Mie (+0x38) holds MieCoef at +0x08
+		// (the aerosol haze; three floats), from the same field list
+		constexpr std::ptrdiff_t kHeight = kSettings + 0x00;
+		constexpr std::ptrdiff_t kMieCoef = kSettings + 0x38 + 0x08;
 		constexpr std::ptrdiff_t kScatteringScale = kSettings + 0x54;
 		constexpr std::ptrdiff_t kEdgeExponent = kSettings + 0x58;
 		constexpr std::ptrdiff_t kEdgeCoefficient = kSettings + 0x5C;
@@ -44,6 +48,8 @@ namespace PNB::Atmosphere
 		}
 		auto& array = data->formArrays[std::to_underlying(RE::FormType::kATMO)].formArray;
 		const bool change = s.atmoEdgeCoefficient != 1.0f || s.atmoEdgeExponent != 1.0f || s.atmoScatteringScale != 1.0f;
+		const bool changeHaze = s.atmoHeight != 1.0f || s.atmoHaze != 1.0f;
+		int        hazeChanged = 0;
 		int   total = 0, plausible = 0, changed = 0, logged = 0;
 		for (auto& ptr : array) {
 			auto* form = ptr.get();
@@ -59,10 +65,22 @@ namespace PNB::Atmosphere
 			}
 			++plausible;
 			const char* id = form->GetFormEditorID();
+			float height = 0.0f;
+			float mie[3]{};
+			const bool hazeOk = Read(base + kHeight, height) && Read(base + kMieCoef, mie[0]) && Read(base + kMieCoef + 4, mie[1]) &&
+			                    Read(base + kMieCoef + 8, mie[2]) && Plausible(height) && Plausible(mie[0]) && Plausible(mie[1]) && Plausible(mie[2]);
 			if (logged < 12) {
 				++logged;
-				REX::INFO("Atmosphere {:08X} '{}': scattering scale {:g}, edge exponent {:g}, edge coefficient {:g}", form->GetFormID(), id ? id : "", scale,
-					exponent, coefficient);
+				REX::INFO("Atmosphere {:08X} '{}': scattering scale {:g}, edge exponent {:g}, edge coefficient {:g}; height {}, haze (Mie) {}", form->GetFormID(),
+					id ? id : "", scale, exponent, coefficient, hazeOk ? std::format("{:g}", height) : "?",
+					hazeOk ? std::format("{:g} {:g} {:g}", mie[0], mie[1], mie[2]) : "?");
+			}
+			if (changeHaze && hazeOk) {
+				Write(base + kHeight, height * s.atmoHeight);
+				for (int i = 0; i < 3; ++i) {
+					Write(base + kMieCoef + 4 * i, mie[i] * s.atmoHaze);
+				}
+				++hazeChanged;
 			}
 			if (change) {
 				Write(base + kScatteringScale, scale * s.atmoScatteringScale);
@@ -75,5 +93,8 @@ namespace PNB::Atmosphere
 			change ? std::format("; {} changed: scattering scale x{:g}, edge exponent x{:g}, edge coefficient x{:g}", changed, s.atmoScatteringScale,
 						 s.atmoEdgeExponent, s.atmoEdgeCoefficient) :
 					 "; left as they are ([Experimental] fAtmosphere... at 1)");
+		if (changeHaze) {
+			REX::INFO("Atmospheres: {} with height x{:g} and haze x{:g}", hazeChanged, s.atmoHeight, s.atmoHaze);
+		}
 	}
 }

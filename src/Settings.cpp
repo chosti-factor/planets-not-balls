@@ -256,6 +256,8 @@ namespace PNB
 		ReadInto(L"Experimental", L"fAtmosphereEdgeGlow", atmoEdgeCoefficient, 0.0f, 20.0f);
 		ReadInto(L"Experimental", L"fAtmosphereEdgeSoftness", atmoEdgeExponent, 0.1f, 10.0f);
 		ReadInto(L"Experimental", L"fAtmosphereScattering", atmoScatteringScale, 0.0f, 10.0f);
+		ReadInto(L"Experimental", L"fAtmosphereHeight", atmoHeight, 0.1f, 10.0f);
+		ReadInto(L"Experimental", L"fAtmosphereHaze", atmoHaze, 0.0f, 20.0f);
 		ReadInto(L"PlanetLook", L"bEnabled", lookEnabled);
 		ReadInto(L"PlanetLook", L"fFilter", lookFilter, 1.0f, 200.0f);
 		ReadInto(L"PlanetLook", L"fStrength", lookStrength, 0.0f, 2.0f);
