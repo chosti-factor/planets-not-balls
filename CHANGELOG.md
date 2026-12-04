@@ -29,6 +29,12 @@ Planets, not Balls is two mods, each with its own section here (working titles):
 - Planet look: any image-space modifier can be used, by its form ID or editor ID as the console's
   imod takes them ([PlanetLook] sModifiers, comma-separated). They come first in the filter list.
 
+#### Fixed
+- Atmosphere height and haze work: the height is a whole number of metres (it was read as a
+  decimal, which is why the log showed "?" and two atmospheres got a wrong height in 0.3.3, likely
+  the white Akila). The haze multiplies the aerosol density and the Mie coefficients. Places taken
+  from the atmosphere record's own field list.
+
 ### 0.3.4 - 2026-12-04 (test build)
 
 #### Fixed

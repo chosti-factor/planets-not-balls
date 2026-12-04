@@ -8,9 +8,11 @@ namespace PNB::Atmosphere
 	namespace
 	{
 		constexpr std::ptrdiff_t kSettings = 0x38;
-		// 0.3.2: ScatteringSettings also starts with Height (+0x00), and Mie (+0x38) holds MieCoef at +0x08
-		// (the aerosol haze; three floats), from the same field list
+		// 0.3.5, from the record's own field list (exported with xEdit): ScatteringSettings starts with
+		// Height, a UInt32 in metres (120000 for Akila's); Mie (+0x38) holds AerosolDensity (+0x00, float),
+		// AerosolAbsorbtion (+0x04) and MieCoef (+0x08, XMFLOAT4)
 		constexpr std::ptrdiff_t kHeight = kSettings + 0x00;
+		constexpr std::ptrdiff_t kAerosolDensity = kSettings + 0x38;
 		constexpr std::ptrdiff_t kMieCoef = kSettings + 0x38 + 0x08;
 		constexpr std::ptrdiff_t kScatteringScale = kSettings + 0x54;
 		constexpr std::ptrdiff_t kEdgeExponent = kSettings + 0x58;
@@ -20,6 +22,26 @@ namespace PNB::Atmosphere
 		{
 			__try {
 				std::memcpy(&a_out, a_at, sizeof(float));
+				return true;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+		}
+
+		bool Read(const void* a_at, std::uint32_t& a_out)
+		{
+			__try {
+				std::memcpy(&a_out, a_at, sizeof(a_out));
+				return true;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+		}
+
+		bool Write(void* a_at, std::uint32_t a_value)
+		{
+			__try {
+				std::memcpy(a_at, &a_value, sizeof(a_value));
 				return true;
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
 				return false;
@@ -60,10 +82,12 @@ namespace PNB::Atmosphere
 			}
 			++plausible;
 			const char* id = form->GetFormEditorID();
-			float height = 0.0f;
+			std::uint32_t height = 0;
+			float         aerosol = 0.0f;
 			float mie[3]{};
-			const bool hazeOk = Read(base + kHeight, height) && Read(base + kMieCoef, mie[0]) && Read(base + kMieCoef + 4, mie[1]) &&
-			                    Read(base + kMieCoef + 8, mie[2]) && Plausible(height) && Plausible(mie[0]) && Plausible(mie[1]) && Plausible(mie[2]);
+			const bool hazeOk = Read(base + kHeight, height) && Read(base + kAerosolDensity, aerosol) && Read(base + kMieCoef, mie[0]) &&
+			                    Read(base + kMieCoef + 4, mie[1]) && Read(base + kMieCoef + 8, mie[2]) && height >= 1000 && height <= 10000000 &&
+			                    Plausible(aerosol) && Plausible(mie[0]) && Plausible(mie[1]) && Plausible(mie[2]);
 			if (logged == 0) {
 				// 0.3.4: the settings block raw, to place Height and Mie (0.3.3 read them as "?")
 				std::string raw;
@@ -79,11 +103,12 @@ namespace PNB::Atmosphere
 			if (logged < 12) {
 				++logged;
 				REX::INFO("Atmosphere {:08X} '{}': scattering scale {:g}, edge exponent {:g}, edge coefficient {:g}; height {}, haze (Mie) {}", form->GetFormID(),
-					id ? id : "", scale, exponent, coefficient, hazeOk ? std::format("{:g}", height) : "?",
-					hazeOk ? std::format("{:g} {:g} {:g}", mie[0], mie[1], mie[2]) : "?");
+					id ? id : "", scale, exponent, coefficient, hazeOk ? std::format("{} m", height) : "?",
+					hazeOk ? std::format("aerosol density {:g}, Mie {:g} {:g} {:g}", aerosol, mie[0], mie[1], mie[2]) : "?");
 			}
-			if (changeHaze && hazeOk && false) {  // 0.3.4: off until the raw dump confirms where Height and Mie are
-				Write(base + kHeight, height * s.atmoHeight);
+			if (changeHaze && hazeOk) {
+				Write(base + kHeight, static_cast<std::uint32_t>(std::lround(static_cast<double>(height) * s.atmoHeight)));
+				Write(base + kAerosolDensity, aerosol * s.atmoHaze);
 				for (int i = 0; i < 3; ++i) {
 					Write(base + kMieCoef + 4 * i, mie[i] * s.atmoHaze);
 				}
@@ -101,8 +126,7 @@ namespace PNB::Atmosphere
 						 s.atmoEdgeExponent, s.atmoEdgeCoefficient) :
 					 "; left as they are ([Experimental] fAtmosphere... at 1)");
 		if (changeHaze) {
-			REX::INFO("Atmospheres: height x{:g} and haze x{:g} not applied in this test build (their place in the record isn't confirmed yet){}", s.atmoHeight,
-				s.atmoHaze, hazeChanged ? "" : "");
+			REX::INFO("Atmospheres: {} with height x{:g} and haze x{:g} (aerosol density and Mie)", hazeChanged, s.atmoHeight, s.atmoHaze);
 		}
 	}
 }
