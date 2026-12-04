@@ -12,7 +12,7 @@
 # Usage: python3 planetlook.py <materialsbeta.cdb> <survey.json> <out dir>
 import json, os, struct, subprocess, sys
 import numpy as np
-import matjson, planetdetail, detailnormal, icecaps
+import matjson, planetdetail, detailnormal, icecaps, cloudpattern
 
 FOLDER = 'MATERIALS\\Layered\\LayeredMaterials\\HoudiniPlanets\\%s.mat'
 MODS = {
@@ -36,6 +36,10 @@ VALLEYS = {'Jemison'}
 # Polar caps as ice (icecaps.py makes the textures): layer 1 gets ice relief and roughness on the
 # caps, and layers 2-3 (our rock relief) stop at the caps
 ICE_CAPS = {'Jemison', 'Akila'}
+# Round 3, clouds: Jemison fluffier tiling layers; Washakie (same clouds as Jemison in the game) its
+# own pattern blended from two of the game's; Akila as before, to compare
+CLOUD_FLUFFY = {'Jemison'}
+CLOUD_BLEND = {'Washakie': ('oceanic_02_sparse_frameb', 'oceanic_02_dense_framea')}
 CLOUD_SPEED = 3.5   # round 1: x4 a bit fast; round 2: x2.5 too slow
 OCEAN_NORMAL = '0.3'
 GAS_FLOWMAP = 'Data/Textures/Planets/HoudiniPlanets/AtmosphereMaps/Oceanic_02_Dense_FrameA_global_flow_normal.dds'
@@ -345,6 +349,12 @@ def full_look(db, survey, clues, out):
             continue
         a, w1 = faster_clouds(db, b, a)
         a, w2 = rim(db, b, look, a)
+        if b in CLOUD_FLUFFY:
+            cloudpattern.fluffy(a)
+            w2 += '; fluffier tiling (large fluffy dense, small x1.5)'
+        if b in CLOUD_BLEND:
+            cloudpattern.patch(a, b)
+            w2 += '; own pattern (%s + %s)' % CLOUD_BLEND[b]
         write(out, 'G', 'HoudiniPlanet_%s_atmosphere' % b, a)
         report['G %s clouds' % b] = w1 + '; rim ' + w2
     return report

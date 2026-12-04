@@ -121,6 +121,25 @@ From the Creation Kit wiki's "Atmosphere" page, and the game's own field list (S
   ...). Changing them while flying did nothing (read at start); doubled in StarfieldCustom.ini for a
   test (not yet seen). fAerosolDensityScale changes the stars, not the planets (user's own test).
 
+## Cloud patterns and tiling clouds
+
+A cloud shell is a planet-wide pattern (layer 1: `<pattern>_global_normal` and
+`_depth_layer_full_mask`, with `_global_shadow_mask` and the depth mask on blenders 1-2, and
+`_global_flow_normal` for the flow), all 2048x4096 like the colour maps, plus two tiling cloud
+layers (layer 2 large, about 12x6 repeats; layer 3 small, about 30x15). The far version (LOD 2)
+reads layer 1's texture set.
+
+The game has only **9 patterns** for about 400 planets: Oceanic_02 sparse (cover 5-6%), Oceanic_02
+dense (3-9%) and Super Rotation_01 dense (32-38%), frames A-C each. Jemison and Washakie have the
+very same clouds. Tiling cloud textures (2048x2048): CloudsLargeWispySwirls01 (most planets),
+CloudsSmallFluffyDense01 (most), CloudsLargeFluffyDense01 (~150), CloudsLargeWispyDense01 (~40),
+CloudsSmallDirectionalDense01 (~55, colour only).
+
+Ways to more variety: a planet's own pattern blended from two of the game's
+(`tools/cloudpattern.py`: coverage and shadow the brighter of the two, relief weighted by
+coverage; no seams since both are whole-planet maps); other tiling layers or finer repeats
+(`cloudpattern.fluffy`); new patterns of our own (not started).
+
 ## Relief looks per planet
 
 All three relief looks tested in Test G are kept: **full** (the game's own normal strengths),
@@ -187,4 +206,5 @@ or bake no relief into the shared maps.
 | F2/F3 | Colour maps from the game's own: 2x, relief, ocean depth | Strong chosen; Jemison, Akila, Washakie, Callisto to see in game |
 | G | Jemison, Akila, Washakie, Callisto with everything chosen so far in one mod (relief, clouds x3.5 near and far, soft rim near and far, ocean roughness 0.15 / 0.45) | Round 1: nicer and more realistic; relief a bit strong, most on Akila; oceans better than the game's (glint not compared yet) |
 | G (round 2) | Two ways to calm the relief: Akila at 60% strength everywhere; Jemison at full strength with smooth "valleys" (a new mask, `PlanetDetailMask02`: about a quarter of the ground fades to 20%). Ice caps on both | Both reliefs looked good: adopt both, spread across planets for variety. Oceans: no glint on either (roughness 0.15 and 0.45 look the same, matte); Jemison's look rough at some light angles (likely our ripple normal 0.3, up from the game's 0.02) |
+| G (round 3) | Clouds: Jemison fluffier tiling (large fluffy dense, small x1.5); Washakie its own pattern (Oceanic sparse B + dense A, cover 6% + 9% -> 14%); Akila as before | To test |
 | Haze / edge glow | INI and ATMO multipliers | To test |

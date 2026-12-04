@@ -43,6 +43,15 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test G round 3: clouds
+
+- Jemison: fluffier clouds (the large tiling layer is the game's "large fluffy dense"; the small
+  one 1.5x finer).
+- Washakie: in the game it has the very same clouds as Jemison. Now its own pattern, two of the
+  game's blended (more clouds: about 14% cover instead of 6%), from near and far.
+- Akila: clouds as before, to compare.
+- Still open from round 2: how the ice caps look (Jemison, Akila).
+
 ## Before packaging Fancier Planets
 
 - Rebuild the Surface Detail textures with build_planet_detail.py: the 2K/4K build folders in the
