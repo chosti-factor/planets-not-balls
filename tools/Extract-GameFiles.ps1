@@ -15,13 +15,18 @@
   zlib or LZ4 compressed. Textures are written as .dds with a DX10 header (the archive keeps only
   the format number, size and mips). Planets, not Balls tools; not affiliated with Bethesda.
 #>
+[CmdletBinding(PositionalBinding = $false)]
 param(
 	[string]   $GameData = "F:\SteamLibrary\steamapps\common\Starfield\Data",
 	[string]   $Out      = "F:\Ad Astra\Extracted Vanilla",
 	[string[]] $Filter   = @("textures/planets/houdiniplanets/biomemasks/*_color.dds"),
 	[string]   $Archives = "Starfield - *.ba2",
-	[switch]   $List
+	[switch]   $List,
+	# "powershell -File" can't pass a list: "-Filter a, b" arrives as "a," and a stray "b". Take
+	# the stray patterns too, and split on commas, so both spellings work.
+	[Parameter(ValueFromRemainingArguments = $true)] [string[]] $MoreFilters
 )
+$Filter = @(@($Filter) + @($MoreFilters) | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 $code = @'
 using System;
