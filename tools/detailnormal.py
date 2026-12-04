@@ -464,14 +464,15 @@ def bc4_unorm(ch):
     return out
 
 
-def mask(size, seed, floor=0.6):
+def mask(size, seed, floor=0.6, calm=0.0):
     """A tileable blotch mask that is mostly near 1 with scattered dips down to floor: the detail
     relief shows almost everywhere, at varying strength, so its repeat breaks up without leaving
-    many smooth areas."""
+    many smooth areas. calm > 0 widens the dips into smooth "valleys" (calm 1: about a third of
+    the ground near floor)."""
     rng = np.random.default_rng(seed)
     n = spectral(size, 3.4, rng, low=2) * 0.8 + spectral(size, 2.8, rng, low=8) * 0.2
     n = (n - n.mean()) / n.std()
-    t = np.clip((n + 1.7) / 1.6, 0, 1)
+    t = np.clip((n + 1.7 - 1.3 * calm) / 1.6, 0, 1)
     t = t * t * (3 - 2 * t)                    # smoothstep: dips where the noise is low
     return floor + (1.0 - floor) * t
 

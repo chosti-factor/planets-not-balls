@@ -26,8 +26,13 @@ MODS = {
 # G: the colour map test planets with everything chosen so far in one place (load it below A-D):
 # planet -> (rim look, ocean roughness or None for no ocean). Every planet gets the Surface Detail
 # relief, and clouds x CLOUD_SPEED when it has a cloud shell.
+# Round 6: Akila's relief too strong (its layer 2 has the plain rock relief at the game's 0.6)
 FULL_LOOK = {'Jemison': ('soft', '0.15'), 'Akila': ('soft', '0.45'), 'Washakie': ('soft', None),
              'Callisto': ('soft', None)}
+RELIEF_STRENGTH = {'Akila': 0.6}
+# ...and the other way to calm it: the same strength, with smooth "valleys" where the relief fades
+# out (about a quarter of the ground). Jemison has the same game settings as Akila (0.6 / 0.25).
+VALLEYS = {'Jemison'}
 CLOUD_SPEED = 3.5   # round 1: x4 a bit fast; round 2: x2.5 too slow
 OCEAN_NORMAL = '0.3'
 GAS_FLOWMAP = 'Data/Textures/Planets/HoudiniPlanets/AtmosphereMaps/Oceanic_02_Dense_FrameA_global_flow_normal.dds'
@@ -117,16 +122,21 @@ def rim(db, body, look, j=None):
     return j, '%s: backlight %s, edge %s-89 deg, limb opacity %s (near and far)' % (look, backlight or 'off', start, limb)
 
 
-def planet_with_detail(db, survey, clues, body):
-    j, what = planetdetail.build(db, survey, clues, body)
+def planet_with_detail(db, survey, clues, body, strength=1.0, valleys=False):
+    j, what = planetdetail.build(db, survey, clues, body, strength,
+                                 planetdetail.VALLEY_MASK if valleys else planetdetail.MASK)
+    if j and valleys:
+        what += ' (valleys mask)'
+    if j and strength != 1.0:
+        what += ' (relief x%g)' % strength
     if not j:
         j = db.material('HoudiniPlanet_' + body)
         what = 'no relief (%s)' % what
     return j, what
 
 
-def water(db, survey, clues, body, flow, red=False, rough=None):
-    j, what = planet_with_detail(db, survey, clues, body)
+def water(db, survey, clues, body, flow, red=False, rough=None, strength=1.0, valleys=False):
+    j, what = planet_with_detail(db, survey, clues, body, strength, valleys)
     top = j['Objects'][0]
     layer = target(j, top, 'BSMaterial::LayerID', 3)
     mat = target(j, layer, 'BSMaterial::MaterialID')
@@ -315,10 +325,11 @@ def main():
 def full_look(db, survey, clues, out):
     report = {}
     for b, (look, rough) in FULL_LOOK.items():
+        k = RELIEF_STRENGTH.get(b, 1.0)
         if rough is not None:
-            j, w = water(db, survey, clues, b, False, False, rough)
+            j, w = water(db, survey, clues, b, False, False, rough, k, b in VALLEYS)
         else:
-            j, w = planet_with_detail(db, survey, clues, b)
+            j, w = planet_with_detail(db, survey, clues, b, k, b in VALLEYS)
         write(out, 'G', 'HoudiniPlanet_' + b, j)
         report['G ' + b] = w
         try:

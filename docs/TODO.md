@@ -43,6 +43,15 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Test G round 2: calmer relief, two ways
+
+Round 1: planets look nicer and more realistic; the relief is a bit strong, most on Akila. Oceans
+looked better than the game's (the glint comparison wasn't watched).
+- Akila: the relief at 60% everywhere (layer 2 0.6 -> 0.36, layer 3 0.25 -> 0.15).
+- Jemison (same game settings as Akila): full strength, with smooth "valleys" where the relief
+  fades out (`PlanetDetailMask02_mask.dds`, about a quarter of the ground at 20%).
+- Pick one way (or both) for the add-on. Also compare the ocean glint: Jemison 0.15, Akila 0.45.
+
 ## Test G: the colour map planets with the full look
 
 `PlanetsNotBalls - Test G Full Look`, below Tests A-D, C and the Detail Test in MO2 (it replaces

@@ -19,6 +19,8 @@ def texture(variant):
 
 
 MASK = TEX + 'PlanetDetailMask01_mask.dds'
+# Test: wider, deeper calm areas ("valleys" where the relief fades out)
+VALLEY_MASK = TEX + 'PlanetDetailMask02_mask.dds'
 MASK_SCALE = ('7.31', '14.62')
 # Each layer its own scale, so where layers overlap their repeats don't line up (x:y = 1:2, the
 # planet maps' shape).
@@ -72,7 +74,8 @@ def jitter(body, layer):
     return 0.8 + 0.45 * ((crc.crc('%s|%d' % (body.lower(), layer)) % 1000) / 999.0)
 
 
-def build(db, survey, clues, body):
+def build(db, survey, clues, body, strength=1.0, mask=MASK):
+    """strength: multiplies the changed layers' normal intensity (the game's own value); 1 = as is."""
     name = 'HoudiniPlanet_' + body
     info = survey[body]
     if info['shader'] != '4LayerStandard' or not info['layers'] or not info['layers'][0]['name'].endswith('terrain'):
@@ -133,6 +136,10 @@ def build(db, survey, clues, body):
                             and c['Type'] != 'BSMaterial::TextureResolutionSetting']
         ts['Components'].append({'Data': {'FileName': texture(var)}, 'Index': 1, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2})
         ts['Components'].append({'Data': {'ResolutionHint': 'Tiling'}, 'Index': 0, 'Type': 'BSMaterial::TextureResolutionSetting'})
+        if strength != 1.0:
+            p = comp(ts, 'BSMaterial::MaterialParamFloat', 0)
+            if p:
+                p['Data']['Value'] = '%g' % round(float(p['Data']['Value']) * strength, 3)
         k = jitter(body, li)
         sx, sy = ('%g' % round(float(SCALES[li][0]) * k, 1), '%g' % round(float(SCALES[li][1]) * k, 1))
         uv['Components'] = [c for c in uv.get('Components', []) if c['Type'] not in ('BSMaterial::TextureAddressModeComponent', 'BSMaterial::Scale')]
@@ -149,7 +156,7 @@ def build(db, survey, clues, body):
     top['Components'] = [c for c in top['Components'] if c['Type'] != 'BSMaterial::DetailBlenderSettingsComponent']
     top['Components'].append({
         'Data': {'DetailBlenderSettings': {'Data': {
-            'DetailBlendMask': {'Data': {'Texture': {'Data': {'FileName': MASK}, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2}},
+            'DetailBlendMask': {'Data': {'Texture': {'Data': {'FileName': mask}, 'Type': 'BSMaterial::MRTextureFile', 'Version': 2}},
                                 'Type': 'BSMaterial::SourceTextureWithReplacement'},
             'DetailBlendMaskUVStream': {'Data': {'ID': uvid}, 'Type': 'BSMaterial::UVStreamID'},
             'IsDetailBlendMaskSupported': 'true'}, 'Type': 'BSMaterial::DetailBlenderSettings'}},

@@ -154,5 +154,6 @@ or bake no relief into the shared maps.
 | E | Flow on gas giant / Mars surfaces | No effect |
 | F | Colour maps from the High-Resolution Planet Textures mod | Looked good; can't be published (closed permissions) |
 | F2/F3 | Colour maps from the game's own: 2x, relief, ocean depth | Strong chosen; Jemison, Akila, Washakie, Callisto to see in game |
-| G | Jemison, Akila, Washakie, Callisto with everything chosen so far in one mod (relief, clouds x3.5 near and far, soft rim near and far, ocean roughness 0.15 / 0.45) | To test, with F2 |
+| G | Jemison, Akila, Washakie, Callisto with everything chosen so far in one mod (relief, clouds x3.5 near and far, soft rim near and far, ocean roughness 0.15 / 0.45) | Round 1: nicer and more realistic; relief a bit strong, most on Akila; oceans better than the game's (glint not compared yet) |
+| G (round 2) | Two ways to calm the relief: Akila at 60% strength everywhere; Jemison at full strength with smooth "valleys" (a new mask, `PlanetDetailMask02`: about a quarter of the ground fades to 20%) | To test |
 | Haze / edge glow | INI and ATMO multipliers | To test |
