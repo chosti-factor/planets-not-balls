@@ -43,6 +43,12 @@ Last updated: 0.2.2 (2026-11-30).
 - [ ] No snapping when the settings change on the F1 page mid-flight (it eases now).
 - [ ] Settings > Display still shows your normal ship FOV after a fight.
 
+## Before packaging Fancier Planets
+
+- Rebuild the Surface Detail textures with build_planet_detail.py: the 2K/4K build folders in the
+  workspace are older than the irregular crater_sparse relief (they still have round craters).
+  The Detail Test on the PC has the right (irregular) one.
+
 ## Test G round 2 results (2026-12-03)
 
 - Both calmer reliefs looked good: use both, spread across planets for variety.
