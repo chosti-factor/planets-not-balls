@@ -38,6 +38,9 @@ Last updated: 0.2.2 (2026-11-30).
 - The session's stop hook may flag the owner-authored commits as "Unverified" and ask for them to
   be re-authored as Claude: they stay the owner's (the rule above); say so briefly and go on.
 - Documents, updated in the same commit as the change they describe:
+  - Install every completed build (test-build release, after checking its DLL version) into
+    `F:\Ad Astra\mods\PlanetsNotBalls\SFSE\Plugins` on the gaming PC automatically, when it's
+    reachable; same for CCC SF (`mods\CinematicConversationCameraSF`). The user's rule, 2026-12-04.
   - CHANGELOG.md: every build. Two sections, one per mod (working titles): Space Camera (the
     plugin) and Real Worlds (planet looks). Each entry goes in its mod's section.
   - README.md: every build that changes what the mod does or its settings.
