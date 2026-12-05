@@ -22,6 +22,7 @@ MODS = {
     'D': 'PlanetsNotBalls - Test D Colour Detail',
     'E': 'PlanetsNotBalls - Test E Gas Giant Flow',
     'G': 'PlanetsNotBalls - Test G Full Look',
+    'H': 'PlanetsNotBalls - Test H New Planets',
 }
 # G: the colour map test planets with everything chosen so far in one place (load it below A-D):
 # planet -> (rim look, ocean roughness or None for no ocean). Every planet gets the Surface Detail
@@ -391,8 +392,99 @@ def full_look(db, survey, clues, out):
     return report
 
 
+
+# Test H: everything approved so far, chosen automatically per planet (no hand-tuning), on planets
+# we haven't touched: the relief look from planetdetail.relief_style, ice caps where the colour map
+# has white caps, the colour map rebuilt from layer 1's relief ("strong"), clouds xCLOUD_SPEED with
+# the fading edge, and for some a cloud pattern of their own.
+TEST_H = ('Gagarin', 'Kreet', 'Europa', 'Volii Alpha')
+TEST_H_BLEND = {'Gagarin': ('oceanic_02_dense_framea', 'oceanic_02_sparse_framec'),
+                'Volii Alpha': ('oceanic_02_dense_framea', 'oceanic_02_dense_framec')}
+CAP_MIN = 0.01  # at least 1% of the map white caps, or no caps
+
+
+def test_h_textures(survey, vanilla, tex_out, cmap_out):
+    """Phase 1, without the material database loaded (both together run out of memory): ice caps,
+    colour maps and cloud patterns, each in its own process."""
+    import subprocess
+    shared = os.path.join(vanilla, 'terrainmapsshared')
+    here = os.path.dirname(os.path.abspath(__file__))
+    for b in TEST_H:
+        info = survey[b]
+        files = {L['layer']: L['files'] for L in info['layers']}
+        lower = b.lower()
+        cmap = os.path.join(vanilla, 'biomemasks', lower + '_color.dds')
+        ocean = os.path.join(vanilla, 'biomemasks', lower + '_ocean_mask.dds')
+        if files[1].get('0') and os.path.exists(cmap):
+            rock = os.path.basename(files[1]['1']).rsplit('_normal', 1)[0]
+            bl2 = next((x['mask'] for x in info['blenders'] if x['blender'] == 2), '')
+            sa = os.path.basename(bl2).lower()
+            code = ("import icecaps,sys\nfrom colourmap3 import read\n"
+                    "cap=icecaps.cap_mask(read(sys.argv[1],'RGB'))\nprint((cap>0.5).mean())")
+            frac = float(subprocess.run([sys.executable, '-c', code, cmap], cwd=here, capture_output=True, text=True, check=True).stdout.split()[-1])
+            ao, nrm = os.path.join(shared, rock + '_ao.dds'), os.path.join(shared, rock + '_normal.dds')
+            if frac >= CAP_MIN and os.path.exists(os.path.join(vanilla, 'biomemasks', sa)):
+                code = ("import icecaps,sys\nprint(icecaps.build(sys.argv[1],sys.argv[2],sys.argv[3],'ice_02_thermal',sys.argv[4],sys.argv[5],"
+                        "cap_normal=0.3,cap_rough=0.5))")
+                r = subprocess.run([sys.executable, '-c', code, b, vanilla, rock, sa, tex_out], cwd=here, capture_output=True, text=True, check=True)
+                print(b, 'ice caps:', r.stdout.strip())
+                ao, nrm = os.path.join(tex_out, b + '_l1_ao.dds'), os.path.join(tex_out, b + '_l1_normal.dds')
+            else:
+                print(b, 'no ice caps (%.1f%% white caps)' % (100 * frac))
+            os.makedirs(cmap_out, exist_ok=True)
+            subprocess.run([sys.executable, os.path.join(here, 'colourmap3.py'), cmap, ao, nrm, ocean if os.path.exists(ocean) else '-',
+                            os.path.join(cmap_out, lower + '_color.dds'), 'strong'], cwd=here, check=True, capture_output=True)
+            print(b, 'colour map')
+        if b in TEST_H_BLEND:
+            pa, pb = TEST_H_BLEND[b]
+            r = subprocess.run([sys.executable, os.path.join(here, 'cloudpattern.py'), b, os.path.join(vanilla, 'atmospheremaps'), pa, pb, tex_out],
+                               cwd=here, capture_output=True, text=True, check=True)
+            print(b, 'cloud pattern:', r.stdout.strip())
+
+
+def test_h(db, survey, clues, out, tex_out):
+    """Phase 2: the materials, pointing at what phase 1 made."""
+    report = {}
+    for b in TEST_H:
+        info = survey[b]
+        style = planetdetail.relief_style(db, info, b)
+        j, w = planetdetail.build(db, survey, clues, b)  # its own style
+        if not j:
+            j, w = db.material('HoudiniPlanet_' + b), 'no relief (%s)' % w
+        w = '%s relief: %s' % (style, w)
+        if os.path.exists(os.path.join(tex_out, b + '_l1_normal.dds')):
+            icecaps.patch(j, b)
+            w += '; ice caps'
+        write(out, 'H', 'HoudiniPlanet_' + b, j)
+        report['H ' + b] = w
+        try:
+            a = atmosphere(db, b)
+        except KeyError:
+            report['H %s clouds' % b] = 'no cloud shell'
+            continue
+        a, w1 = faster_clouds(db, b, a)
+        a, w2 = rim(db, b, 'fade', a)
+        if os.path.exists(os.path.join(tex_out, b + '_clouds_normal.dds')):
+            cloudpattern.patch(a, b)
+            w2 += '; own pattern %s + %s' % TEST_H_BLEND[b]
+        write(out, 'H', 'HoudiniPlanet_%s_atmosphere' % b, a)
+        report['H %s clouds' % b] = w1 + '; ' + w2
+    return report
+
+
 if __name__ == '__main__':
-    if sys.argv[1] == '--full':
+    if sys.argv[1] == '--test-h':
+        # python3 planetlook.py --test-h <materialsbeta.cdb> <survey.json> <vanilla houdiniplanets> <out dir>
+        survey = json.load(open(sys.argv[3]))
+        mod = os.path.join(sys.argv[5], MODS['H'])
+        tex = os.path.join(mod, 'Textures', 'PlanetsNotBalls', 'Planets')
+        test_h_textures(survey, sys.argv[4], tex, os.path.join(mod, 'textures', 'planets', 'houdiniplanets', 'biomemasks'))
+        db = matjson.Db(sys.argv[2])
+        rows = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[3])), 'layerclues.json')))
+        clues = {(b, l): (tuple(c) if c else None, f) for b, l, _, c, f in rows}
+        for k, v in test_h(db, survey, clues, sys.argv[5], tex).items():
+            print(k, '-', v)
+    elif sys.argv[1] == '--full':
         # python3 planetlook.py --full <materialsbeta.cdb> <survey.json> <out dir>
         db = matjson.Db(sys.argv[2])
         survey = json.load(open(sys.argv[3]))
@@ -408,3 +500,4 @@ if __name__ == '__main__':
         print(float(a.mean()))
     else:
         main()
+

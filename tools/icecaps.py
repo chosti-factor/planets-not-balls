@@ -26,7 +26,14 @@ def cap_mask(colour):
     s = binary_fill_holes(binary_closing(binary_opening(s, iterations=3), iterations=12))
     lab, n = label(s)
     sizes = np.bincount(lab.ravel())
-    keep = np.isin(lab, [i for i in range(1, n + 1) if sizes[i] > 20000])   # caps, not snowy specks
+    # caps, not snowy specks or pale ground elsewhere: big enough, and reaching the pole's
+    # neighbourhood (each hemisphere is a square with its pole at the centre)
+    h, w = s.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    half = h // 2
+    cy = np.where(yy < half, half / 2, half + half / 2)
+    near = (np.abs(yy - cy) < half * 0.22) & (np.abs(xx - w / 2) < w * 0.22)
+    keep = np.isin(lab, [i for i in range(1, n + 1) if sizes[i] > 20000 and near[lab == i].any()])
     return np.clip(gaussian_filter(keep.astype(np.float32), 10) * 1.6 - 0.3, 0, 1)
 
 

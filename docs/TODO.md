@@ -50,6 +50,21 @@ realistic. Ice caps on Jemison and Akila look like a messy palette-knife paintin
 difference seen, hard to tell under the clouds. Titan/Venus haze looked like a halo (perhaps the
 planets' own shading at the rim).
 
+## Test H: the approved look, automatic, on new planets; Mars and Luna; gas giant bands
+
+New mod `PlanetsNotBalls - Test H New Planets`, at the top of the PlanetsNotBalls mods in MO2.
+It needs the Detail Test (relief textures) and Test G (the valleys mask) on.
+- Gagarin (light relief, ice caps, colour map, its own cloud pattern), Kreet (valleys relief,
+  ice caps, colour map), Europa (valleys relief), Volii Alpha (light relief, own cloud pattern):
+  all chosen automatically, clouds x3 with the fading edge. Do they look right with no tuning?
+- Mars and Luna: four layers instead of one (layers 2-4 with Surface Detail relief: Mars dunes,
+  sparse craters, eroded rock; Luna dusty, saturated and plain craters). Up close: relief?
+  Anything broken (black, missing, wrong colours)? From far: unchanged?
+- Gas giant bands drifting: Jupiter, Saturn, Agamon (Jemison's system) get a jets flow map on
+  their _atmosphere material (bands alternating east and west). Moving? Smearing? If nothing moves,
+  that template doesn't flow, or the _atmosphere isn't what's drawn.
+- MO2: Tests A, B, C, E off (superseded or dropped); D and F stay off; Detail Test, F2, G, H on.
+
 ## Test 0.3.6 results (2026-12-05)
 
 - The atmosphere fields read right now: e.g. height 120000 m / 80000 m, aerosol density 3 / 1,

@@ -150,6 +150,25 @@ gradient of an atmosphere seen from space, with no new mesh. Costs layer 3's sma
 The look wanted (2026-12-04, a reference photo of Earth's limb): smooth, not patchy; a thin blue
 band right at the horizon, clear over most of the disc, brightest where the sun is near.
 
+## Named planets with one layer (Mars, Luna)
+
+Mars, Luna and Jupiter use 1LayerStandard with their own unique maps
+(`Data/Textures/Planets/NamedPlanets/<Name>/`), so Surface Detail has no layers 2-4 to use.
+`tools/namedplanets.py` gives them four: a Surface Detail material built for a similar airless
+planet (Mars from Triton, Luna from Fermi V-a) is copied, its layer 1 takes the named planet's
+own textures, its far version stays the named planet's, and every object the source file
+defines gets a new resource ID in the named planet's namespace (checked: no ID left from the
+source, no reference to an object that neither file nor the game defines).
+
+## Gas giants
+
+All 226 gas giants have an `_atmosphere` material on one layered template (not the cloud shells'
+3LayerEffectEmissive), with the band masks from `NoiseMaps/gas_giant_bands_0N_*` on its blenders.
+Their maps use the same two-hemisphere layout: lines of latitude are rounded squares around each
+pole. `tools/gasbands.py` makes a jets flow map along those rings (7 bands, alternating east and
+west, stronger toward the equator) and adds a FlowSettingsComponent to the `_atmosphere`
+material (test on Jupiter, Saturn, Agamon). Whether that template flows is what Test H finds out.
+
 ## Relief looks per planet
 
 All three relief looks tested in Test G are kept: **full** (the game's own normal strengths),
