@@ -50,6 +50,17 @@ realistic. Ice caps on Jemison and Akila look like a messy palette-knife paintin
 difference seen, hard to tell under the clouds. Titan/Venus haze looked like a halo (perhaps the
 planets' own shading at the rim).
 
+## Test 0.3.6 results (2026-12-05)
+
+- The atmosphere fields read right now: e.g. height 120000 m / 80000 m, aerosol density 3 / 1,
+  scattering scale 0.8-0.9, edge exponent 1.5-2, edge coefficient 1 (so the "softness" slider is
+  the edge exponent and "edge glow" the coefficient). 599 changed: edge glow x2, haze x2.
+- Akila still evenly milky white (clip 2026-12-05 09-41-48): with the atmosphere changes now
+  small and right, and Jemison and Washakie fine, the cause is Akila's shell haze (Test G's
+  layer 3 haze, deployed 12-04 00:17, just before the white was first seen): its tint and edge
+  fade aren't honoured, so it's an even white veil. Removed from Akila (clouds x3 with the fading
+  edge, like Jemison's). The shell haze idea is dropped; the real atmosphere's haze is the way.
+
 ## Test 0.3.5 results (2026-12-04)
 
 - Planet look works (the docking blur fades in on planets; grav jumps fine). But an image-space
